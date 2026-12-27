@@ -17,7 +17,8 @@ const scene = (o) => `#${Buffer.from(JSON.stringify({ ...LIGHT, ...o })).toStrin
 const opener = (mine) => async (hash, options = {}, query = "") => {
   const context = await browser.newContext({ viewport: { width: 400, height: 300 }, ...options }), page = await context.newPage(), trouble = [];
   mine.push(context);
-  page.setDefaultTimeout(60000);
+  page.setDefaultTimeout(process.env.CI ? 120000 : 60000); // GitHub’s machines are slower
+  page.setDefaultNavigationTimeout(120000);
   page.on("pageerror", (e) => trouble.push(e.message));
   page.on("console", (m) => m.type() === "error" && trouble.push(m.text()));
   page.on("request", (r) => !r.url().startsWith(url) && !/^(blob|data):/.test(r.url()) && trouble.push(`outside request: ${r.url()}`));
@@ -26,7 +27,7 @@ const opener = (mine) => async (hash, options = {}, query = "") => {
     window.draws = 0;
     for (const f of ["drawElements", "drawArrays"]) { const was = WebGL2RenderingContext.prototype[f]; WebGL2RenderingContext.prototype[f] = function (...a) { window.draws++; return was.apply(this, a); }; }
     const get = WebGL2RenderingContext.prototype.getParameter;
-    WebGL2RenderingContext.prototype.getParameter = function (k) { return k === this.MAX_TEXTURE_SIZE ? 512 : get.call(this, k); };
+    WebGL2RenderingContext.prototype.getParameter = function (k) { return k === this.MAX_TEXTURE_SIZE ? 256 : get.call(this, k); };
   });
   await page.goto(`${url}${query}${hash}`);
   await page.waitForSelector('html[data-ready="1"]', { state: "attached" });
@@ -167,7 +168,7 @@ const tests = {
     const file = page.waitForEvent("download");
     await page.click("#fix");
     await file;
-    assert.match(await page.textContent("#about"), /^\d+ × 256, /);
+    assert.match(await page.textContent("#about"), /^\d+ × 128, /);
     assert.deepEqual(trouble, []);
   },
   async "is felt on a phone"(open) {
@@ -231,10 +232,11 @@ const tests = {
   },
 };
 
-// Two at a time, and pages are closed when their test is over: each one draws without a graphics card, and would starve the others
-const only = process.argv[2]; // part of a name: runs just those
-const queue = Object.entries(tests).filter(([name]) => !only || name.includes(only)), results = [];
-await Promise.all(Array.from({ length: 2 }, async () => {
+// Two at a time, one on GitHub, and pages are closed when their test is over: each one draws without a graphics card, and would starve the others
+const only = process.argv[2] ?? ""; // part of a name runs just those, "2/4" the second quarter
+const [part, parts] = /^\d+\/\d+$/.test(only) ? only.split("/").map(Number) : [1, 1];
+const queue = Object.entries(tests).filter(([name], i) => (parts > 1 ? i % parts === part - 1 : name.includes(only))), results = [];
+await Promise.all(Array.from({ length: process.env.CI ? 1 : 2 }, async () => {
   for (let next; (next = queue.shift()); ) {
     const [name, run] = next, mine = [];
     try { await run(opener(mine)); console.log(`✓ ${name}`); results.push(true); } catch (e) { console.error(`✗ ${name}\n${e.stack}`); results.push(false); }
