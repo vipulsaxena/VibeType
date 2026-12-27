@@ -12,10 +12,12 @@ export type LetterOptions = InflateOptions & {
 };
 
 /** Shared geometry cache: inflating is expensive, restyling should be instant. */
-const cache = new Map<string, THREE.BufferGeometry>();
+const caches = new WeakMap<Font, Map<string, THREE.BufferGeometry>>(); // per font: the same letter has another shape in the next one
 
 function solidGeometry(char: string, font: Font, opt: InflateOptions) {
   const key = `${char}|${opt.puff}|${opt.res}|${opt.seam}|${opt.inset ?? 0}`;
+  let cache = caches.get(font);
+  if (!cache) caches.set(font, (cache = new Map()));
   let geo = cache.get(key);
   if (!geo) {
     const made = inflatedGeometry(char, font, opt);

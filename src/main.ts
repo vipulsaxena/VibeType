@@ -11,7 +11,7 @@ import { floaters } from "./air";
 import { brief } from "./brief";
 import { Still } from "./still";
 import { makeStudio, RIGS } from "./studio";
-import { buildPanel } from "./ui";
+import { buildPanel, LIGHTS, STYLE_NAMES } from "./ui";
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const canvas = $<HTMLCanvasElement>("#stage"), view = $("#view"), status = $("#status");
@@ -28,7 +28,14 @@ const remembered = () => { try { return decode(localStorage.getItem(KEEP) ?? "")
 const manual = new URLSearchParams(location.search).has("manual"); // tests drive the frames themselves
 
 // ── Stage ──────────────────────────────────────────────────────────
-const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, preserveDrawingBuffer: true });
+function openRenderer() {
+  try { return new THREE.WebGLRenderer({ canvas, alpha: true, preserveDrawingBuffer: true }); }
+  catch (e) {
+    status.textContent = "This browser can’t draw 3D. Turn on hardware acceleration, or open VibeType in a current Chrome, Safari or Firefox.";
+    throw e;
+  }
+}
+const renderer = openRenderer();
 renderer.setClearColor(0x000000, 0);
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.shadowMap.enabled = true;
@@ -238,6 +245,17 @@ function set(patch: Partial<Scene>) {
   syncPanel();
 }
 let syncPanel = () => {};
+
+/** Pixel size of the saved picture. */
+function exportSize(): [number, number] {
+  const [a, b] = RATIOS[S.ratio], k = Math.min(phone ? 2048 : 3840, renderer.capabilities.maxTextureSize) / Math.max(a, b);
+  return [Math.round(a * k), Math.round(b * k)];
+}
+/** The line under the picture, like the job details printed outside the trim of a proof. */
+function slug() {
+  const used = [...new Set(letters().map((_, i) => STYLE_NAMES[resolved(i).style]))];
+  $("#slug").textContent = [used.length > 1 ? "Mixed" : used[0], LIGHTS[S.light], `${S.lens}\u00a0mm`, exportSize().join("\u00a0×\u00a0")].filter(Boolean).join("\u2003");
+}
 const select = (i: number | null) => { selected = i; syncPanel(); };
 
 let fontId = "fredoka";
@@ -259,18 +277,20 @@ async function picture(w: number, h: number, samples: number, clear = false): Pr
   wall.visible = !clear;
   still.ao.enabled = !clear; // occlusion is composited over the backdrop, so it needs one
   if (clear) seeThrough(true);
-  size(w, h, 0);
-  for (let i = 0; i < samples; i++) {
-    still.step(false);
-    if (!manual && i % 3 === 2) await new Promise((ok) => setTimeout(ok));
+  try {
+    size(w, h, 0);
+    for (let i = 0; i < samples; i++) {
+      still.step(false);
+      if (!manual && i % 3 === 2) await new Promise((ok) => setTimeout(ok));
+    }
+    still.present();
+    return await new Promise<Blob>((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error("no image"))), "image/png"));
+  } finally { // also when it runs out of memory, or the live view would stay frozen
+    wall.visible = still.ao.enabled = true;
+    if (clear) seeThrough(false);
+    busy = false;
+    resize();
   }
-  still.present();
-  const blob = await new Promise<Blob>((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error("no image"))), "image/png"));
-  wall.visible = still.ao.enabled = true;
-  if (clear) seeThrough(false);
-  busy = false;
-  resize();
-  return blob;
 }
 
 /** Refraction needs something behind it. With no backdrop, glass becomes a clear, glossy film instead. */
@@ -292,12 +312,10 @@ function show(data: Blob) {
 }
 
 async function save(clear: boolean, button: HTMLButtonElement) {
-  const [a, b] = RATIOS[S.ratio];
-  const long = Math.min(phone ? 2048 : 3840, renderer.capabilities.maxTextureSize);
-  const k = long / Math.max(a, b);
+  const [w, h] = exportSize();
   button.disabled = true; button.textContent = "Rendering";
   try {
-    const data = await picture(Math.round(a * k), Math.round(b * k), S.blur ? 128 : 64, clear);
+    const data = await picture(w, h, S.blur ? 128 : 64, clear);
     const file = letters().join("").replace(/[^\p{L}\p{N}]/gu, "") || "scene";
     show(data);
     if (saver) await saver.save({ filename: `vibetype-${file}.png`, data }).catch(() => {}); // declined: the picture is still on screen
@@ -357,7 +375,7 @@ function resize() {
   if (busy) return;
   const dpr = Math.min(devicePixelRatio, 2);
   // what you see is the finished format
-  const [a, b] = RATIOS[S.ratio], room = 24;
+  const [a, b] = RATIOS[S.ratio], room = view.clientWidth < 500 ? 64 : 96; // space for trim marks and slug
   const k = Math.min((view.clientWidth - room) / a, (view.clientHeight - room) / b);
   canvas.style.width = `${a * k}px`; canvas.style.height = `${b * k}px`;
   size(Math.max(2, Math.round(a * k * dpr)), Math.max(2, Math.round(b * k * dpr)));
@@ -365,9 +383,10 @@ function resize() {
 
 async function start() {
   font = new FontLoader().parse(fredoka as never);
-  syncPanel = buildPanel($("#panel"), {
+  const syncControls = buildPanel($("#panel"), {
     get: () => S, set, selected: () => selected, select, resolved, count: () => letters().length, font: useFont, save, link: host ? null : link, brief: copyBrief,
   });
+  syncPanel = () => { syncControls(); slug(); };
   resize();
   await rebuild();
   if (manual) Object.assign(window, { vibe: { set, picture } });

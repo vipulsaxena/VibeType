@@ -65,6 +65,13 @@ export function rng(seed: number, i: number, salt = 0) {
 }
 
 export const encode = (s: Scene) => btoa(unescape(encodeURIComponent(JSON.stringify(s)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+/** Limits for every number a scene link can carry; the same ranges as the dials in ui.ts. */
+const LIMITS = {
+  puff: [0, 1.6], folds: [0, 1], furLength: [0.04, 0.32], furDensity: [45, 170], furClump: [0, 1], furComb: [0, 1.6], tumble: [0, 1.5],
+  spacing: [-0.15, 0.4], lightAngle: [-80, 80], lens: [24, 135], drip: [0, 1], floating: [0, 1], blur: [0, 1], seed: [0, 1e6],
+} as const;
+const isColor = (c: unknown) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
+
 export function decode(h: string): Scene | null {
   try {
     const raw = JSON.parse(decodeURIComponent(escape(atob(h.replace(/-/g, "+").replace(/_/g, "/")))));
@@ -78,6 +85,12 @@ export function decode(h: string): Scene | null {
     if (!["softbox", "strips", "gels", "daylight"].includes(S.light)) S.light = DEFAULT.light;
     if (!["stack", "arc", "wave", "scatter"].includes(S.layout)) S.layout = DEFAULT.layout;
     for (const o of Object.values(S.over)) if (o.style && !STYLE_IDS.includes(o.style)) delete o.style;
+    // a link is untrusted: a huge number here would hang the page of whoever opens it
+    for (const [k, [lo, hi]] of Object.entries(LIMITS) as [keyof typeof LIMITS, readonly [number, number]][]) S[k] = Math.min(hi, Math.max(lo, S[k]));
+    S.text = S.text.slice(0, 80);
+    if (!isColor(S.backdrop)) S.backdrop = DEFAULT.backdrop;
+    if (!isColor(S.dripColor)) S.dripColor = DEFAULT.dripColor;
+    for (const o of Object.values(S.over)) if (o.color && !isColor(o.color)) delete o.color;
     return S;
   } catch { return null; }
 }

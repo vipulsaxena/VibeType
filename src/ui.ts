@@ -6,7 +6,7 @@ export const STYLE_NAMES: Record<StyleId, string> = {
   cereal: "Cereal", yarn: "Yarn", sprinkles: "Sprinkles", crystal: "Ice crystal",
 };
 const LAYOUTS: Record<Layout, string> = { stack: "Stack", arc: "Arc", wave: "Wave", scatter: "Scatter" };
-const LIGHTS: Record<LightId, string> = { softbox: "Studio", strips: "Dramatic", gels: "Neon", daylight: "Sunlit" };
+export const LIGHTS: Record<LightId, string> = { softbox: "Studio", strips: "Dramatic", gels: "Neon", daylight: "Sunlit" };
 
 export type Hooks = {
   get: () => Scene;
@@ -35,16 +35,20 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
   const section = (title: string, ...kids: (Node | string)[]) => { into.append(el("section", {}, [el("h2", { textContent: title }), ...kids])); };
   let into: HTMLElement = root;
   const row = (...kids: Node[]) => el("div", { className: "row" }, kids);
+  const seg = (...kids: Node[]) => el("div", { className: "seg" }, kids);
   const press = (b: HTMLButtonElement, on: () => boolean) => { syncs.push(() => b.setAttribute("aria-pressed", String(on()))); return b; };
   type Num = { [K in keyof Scene]: Scene[K] extends number ? K : never }[keyof Scene];
   const dial = (label: string, key: Num, min: number, max: number, step: number) => {
     const i = el("input", { type: "range", min: String(min), max: String(max), step: String(step) });
+    const out = el("output");
     i.oninput = () => h.set({ [key]: Number(i.value) });
-    syncs.push(() => { i.value = String(h.get()[key]); });
-    return el("label", { className: "dial" }, [label, i]);
+    syncs.push(() => { i.value = String(h.get()[key]); out.textContent = h.get()[key].toFixed(step < 1 ? 2 : 0).replace("-", "−"); });
+    return el("label", { className: "dial" }, [label, i, out]);
   };
   const choice = <T extends string>(names: Record<T, string>, key: "layout" | "light") =>
-    row(...(Object.keys(names) as T[]).map((id) => press(btn(names[id], () => h.set({ [key]: id } as Partial<Scene>)), () => (h.get()[key] as string) === id)));
+    seg(...(Object.keys(names) as T[]).map((id) => press(btn(names[id], () => h.set({ [key]: id } as Partial<Scene>)), () => (h.get()[key] as string) === id)));
+
+  root.append(el("h1", { textContent: "VibeType" }));
 
   // ── Text
   const text = el("textarea", { rows: 2, maxLength: 80, spellcheck: false });
@@ -52,6 +56,7 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
   text.oninput = () => h.set({ text: text.value });
   syncs.push(() => { if (document.activeElement !== text) text.value = h.get().text; });
   section("Text", text);
+  root.querySelector("section")!.className = "lead";
 
   // ── Material: for the whole word, or for the letter that is selected
   const patchLetter = (p: { style?: StyleId; color?: string }) => {
@@ -100,7 +105,7 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
     return b;
   }), back));
 
-  section("Format", row(...Object.keys(RATIOS).map((r) => press(btn(r, () => h.set({ ratio: r })), () => h.get().ratio === r))));
+  section("Format", seg(...Object.keys(RATIOS).map((r) => press(btn(r, () => h.set({ ratio: r })), () => h.get().ratio === r))));
 
   // ── Save
   const clear = el("input", { type: "checkbox" });

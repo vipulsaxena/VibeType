@@ -10,10 +10,12 @@ Quality over number of controls. Six inputs are always visible: text, material, 
 Anything else goes under "Fine-tune". A new material ships with tuned settings in `TUNED` (`state.ts`), so it looks right in one tap.
 Letters are built from the material, never textured with it, and must always be readable.
 
+Read `DESIGN.md` before touching the interface: it holds the project codes, tokens and rules.
+
 ## Map
 - `state.ts` the `Scene` JSON, tuned recipes, seeded random, scene links. Everything visible comes from `Scene`.
 - `main.ts` stage, rebuild/reuse of letters, layouts, framing, saving
-- `ui.ts` the panel. `styles.css` Atelier, Quiet register
+- `ui.ts` the panel. `styles.css` tokens and layout, from `DESIGN.md`
 - `inflate.ts` glyph → distance field → membrane solve → marching cubes; also the poured liquid
 - `fur.ts` shell-textured hair. `pack.ts` cereal, sprinkles, crystals, yarn. `chain.ts` centre lines and links
 - `materials.ts` colours and surface settings. `studio.ts` lighting rigs. `air.ts` loose pieces
@@ -29,6 +31,8 @@ Letters are built from the material, never textured with it, and must always be 
 - No `Math.random()` in anything visible. Use `rng(seed, i, salt)` or saved scenes and links stop matching.
 - Shared geometry carries `userData.cached` and must not be disposed.
 - Hair and refractive things go on `FX_LAYER`, or ambient occlusion draws ghost outlines over them.
+- `decode` treats links as untrusted: a new number in `Scene` needs an entry in `LIMITS`.
+- No third-party requests. `public/_headers` sets a strict content policy, so fonts and scripts ship with the site.
 - The live view must stop drawing once it has converged.
 
 ## Testing
