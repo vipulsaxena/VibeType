@@ -52,7 +52,7 @@ void main() {
     float over = heap(q + vec2(-0.25, 0.42) * k.w, k, float(i)); // how much cloud lies between here and the light
     float light = smoothstep(1.3, -0.5, over);
     vec3 white = mix(uShade, uLit, 0.35 + 0.65 * light);
-    c = mix(c, white, smoothstep(0.0, 0.75, body) * (k.w < 0.06 ? 0.55 : 0.96) * smoothstep(uLow - 0.02, uLow + 0.06, q.y + 0.04));
+    c = mix(c, white, smoothstep(0.0, 0.75, body) * (k.w < 0.12 ? 0.8 : 0.96) * smoothstep(uLow - 0.02, uLow + 0.06, q.y + 0.04));
   }
   gl_FragColor = vec4(c, 1.0);
 }`;
@@ -64,7 +64,7 @@ export function sky({ S, light, far, seen }: Shot, low: number) {
     // a few small ones up high and out to the sides, big heaps along the bottom of an open sky
     const heapUp = i < 4, side = i % 2 ? 1 : -1, r = (n: number) => rng(S.seed, i, 300 + n);
     if (heapUp) return new THREE.Vector4(side * (0.35 + r(1) * 1.5), open ? -1.02 + r(2) * 0.14 : low + 0.07 + r(2) * 0.07, 0.42 + r(3) * 0.4, (open ? 0.26 : 0.12) + r(4) * 0.12);
-    return new THREE.Vector4(side * (0.5 + r(1) * 1.1), Math.max(low + 0.3, -0.2) + ((i - 4) / 4) * (0.95 - Math.max(low + 0.3, -0.2)), 0.13 + r(3) * 0.2, i === 6 ? 0.03 : 0.05 + r(4) * 0.05);
+    return new THREE.Vector4(side * (0.5 + r(1) * 1.1), Math.max(low + 0.3, -0.2) + ((i - 4) / 4) * (0.95 - Math.max(low + 0.3, -0.2)), 0.12 + r(3) * 0.13, 0.055 + r(3) * 0.06); // as high as they are long, or they turn into streaks
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(far, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,

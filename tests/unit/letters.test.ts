@@ -1,7 +1,7 @@
 import { FontLoader, type Font } from "three/examples/jsm/loaders/FontLoader.js";
 import { describe, expect, it } from "vitest";
 import fredoka from "../../src/fonts/fredoka-600.typeface.json";
-import { bubbleGeometry, coatGeometry, inflatedGeometry } from "../../src/type/inflate";
+import { bubbleGeometry, inflatedGeometry } from "../../src/type/inflate";
 import { tallFont } from "../../src/type/tall";
 
 const font: Font = new FontLoader().parse(fredoka as never), tall = tallFont(font, 1.3);
@@ -30,12 +30,6 @@ function holes(geo: { attributes: Record<string, { array: ArrayLike<number> }> }
 describe("letters stay readable", () => {
   it.each(["e", "a", "g", "o"])("“%s” keeps its opening when solid", (c) => {
     expect(holes(inflatedGeometry(c, font, { puff: 1.1, res: 96, seam: 0 })! as never)).toHaveLength(1);
-  });
-  it("liquid poured over “e” does not cover its opening", () => {
-    const P = coatGeometry("e", tall, 1.1, 1, 0.002, 7)!.attributes.position.array;
-    let low = Infinity;
-    for (let i = 0; i < P.length; i += 3) if (Math.abs(P[i]) < 0.03 && P[i + 2] > 0.09) low = Math.min(low, P[i + 1]);
-    expect(low).toBeGreaterThan(0.1); // everything in front stays on the top stroke
   });
 });
 

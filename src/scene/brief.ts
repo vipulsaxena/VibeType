@@ -1,7 +1,6 @@
-import * as THREE from "three";
 import type { PrintId } from "../materials/prints";
 import type { StyleId } from "../materials/styles";
-import { BACKDROPS, INTERACTIONS, type LightId, type Scene, type SetId } from "./state";
+import { BACKDROPS, type LightId, type Scene, type SetId, type WeatherId } from "./state";
 
 const MATERIAL: Record<StyleId, string> = {
   fur: "long soft faux fur, every hair visible, clumped and combed", plush: "short dense plush pile", balloon: "glossy inflated foil with puckered seams",
@@ -23,6 +22,11 @@ const PLACE: Record<SetId, (color: string) => string> = {
   water: (c) => `the letters stand on calm ${c} water that mirrors them up to the horizon, soft ${c} sky, low sun behind`,
   meadow: (c) => `the letters stand in a field of long ${c} grass fading into haze, soft ${c} sky, low sun behind`,
 };
+const WEATHER: Record<WeatherId, (much: string) => string> = {
+  clear: () => "", mist: (m) => `${m} mist drifts low around and between the letters, thinning towards the top.`,
+  rain: (m) => `${m} rain falls as fine streaks. The letters are wet, with beads of water on every smooth surface.`,
+  snow: (m) => `${m} snow falls, some flakes close to the lens and out of focus. Fresh snow lies on every upward-facing surface of the letters.`,
+};
 const LOOSE: Partial<Record<StyleId, string>> = { cereal: "cereal loops", sprinkles: "sprinkles", crystal: "ice shards" };
 
 /** The scene as a finished prompt for an image model. */
@@ -30,14 +34,10 @@ export function brief(S: Scene, letters: { char: string; style: StyleId; color: 
   const rows = S.text.split("\n").map((l) => l.trim()).filter(Boolean);
   const used = [...new Set(letters.map((l) => l.style))];
   const material = used.length === 1 ? MATERIAL[used[0]] : "a different material for each letter";
-  const c = { h: 0, s: 0, l: 0 };
-  new THREE.Color(S.dripColor).getHSL(c, THREE.SRGBColorSpace);
-  const known = Object.entries(INTERACTIONS).find(([, v]) => v.drip && v.dripColor === S.dripColor)?.[0];
-  const liquid = known === "Chocolate" ? "Melted dark chocolate" : known === "Strawberry" ? "Glossy strawberry syrup" : known ?? `Glossy liquid (${S.dripColor})`;
   const loose = used.map((u) => LOOSE[u]).filter(Boolean).join(" and ") || "small beads in the letters' colours";
   const back = Object.entries(BACKDROPS).find(([, v]) => v === S.backdrop)?.[0].toLowerCase();
   const action = [
-    S.drip && `${liquid} is poured over the tops of the letters. It clings to the material, webs between strokes and runs down in long, heavy, rounded drips without covering any letter's shape.`,
+    WEATHER[S.weather](S.weatherAmount > 0.6 ? "Heavy" : S.weatherAmount > 0.3 ? "Steady" : "Light"),
     S.floating && `Loose ${loose} hang in the air around the word, some close to the lens and softly out of focus.`,
     S.wind > 0.05 && `A ${S.wind > 0.66 ? "strong wind" : S.wind > 0.33 ? "steady breeze" : "light breeze"} blows towards the ${["right", "upper right", "top", "upper left", "left", "lower left", "bottom", "lower right"][(Math.round(S.windAngle / 45) + 8) % 8]}, and everything soft or loose moves with it.`,
   ].filter(Boolean).join(" ");

@@ -17,29 +17,41 @@ export class Output {
   readonly linkable = !host;
   constructor(private stage: Stage, private store: Store, private word: Word) {}
 
+  private name(end: string) { return `vibetype-${this.word.letters().join("").replace(/[^\p{L}\p{N}]/gu, "") || "scene"}.${end}`; }
+  /** Hand a finished file over: on screen, and as a download. */
+  async keep(data: Blob, end: "png" | "mp4") {
+    const filename = this.name(end);
+    this.show(data, filename);
+    if (saver) await saver.save({ filename, data }).catch(() => {}); // declined: it is still on screen
+    else if (!host) {
+      const url = URL.createObjectURL(data);
+      Object.assign(document.createElement("a"), { href: url, download: filename }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }
+  }
+
   async save(clear: boolean, progress: (done: number) => void) {
     const [w, h] = this.stage.exportSize();
     try {
       const data = await this.stage.picture(w, h, this.store.scene.blur ? 160 : 96, clear, progress);
-      const filename = `vibetype-${this.word.letters().join("").replace(/[^\p{L}\p{N}]/gu, "") || "scene"}.png`;
-      this.show(data);
-      if (saver) await saver.save({ filename, data }).catch(() => {}); // declined: the picture is still on screen
-      else if (!host) {
-        const url = URL.createObjectURL(data);
-        Object.assign(document.createElement("a"), { href: url, download: filename }).click();
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
-      }
+      await this.keep(data, "png");
     } catch {
       say("This device ran out of memory for that size. Close other tabs and try again.");
     }
   }
 
-  /** The finished picture, on screen: on a phone, press and hold it to keep it. */
-  private show(data: Blob) {
-    const box = $<HTMLDialogElement>("#result"), img = box.querySelector("img")!;
-    if (img.src) URL.revokeObjectURL(img.src);
-    img.src = URL.createObjectURL(data);
+  /** The finished picture or film, on screen. On a phone, Share is the way into Photos or a post. */
+  private show(data: Blob, name: string) {
+    const box = $<HTMLDialogElement>("#result"), img = box.querySelector("img")!, film = box.querySelector("video")!, share = box.querySelector<HTMLButtonElement>("#share")!;
+    const moves = data.type.startsWith("video"), on = moves ? film : img, file = new File([data], name, { type: data.type });
+    for (const old of [img, film]) if (old.src) URL.revokeObjectURL(old.src);
+    img.hidden = moves; film.hidden = !moves;
+    on.src = URL.createObjectURL(data);
+    share.hidden = !navigator.canShare?.({ files: [file] });
+    share.onclick = () => void navigator.share({ files: [file] }).catch(() => {}); // closed without sharing
+    box.onclose = () => film.pause();
     box.showModal();
+    if (moves) void film.play().catch(() => {});
   }
 
   async copyBrief() {

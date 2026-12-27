@@ -85,3 +85,8 @@ it("each material keeps its own size and amount, and a link cannot push them too
 it("a material either holds air or has traits of its own", () => {
   expect(STYLE_IDS.filter(inflates)).toEqual(["chrome", "glass", "balloon", "print", "bubble"]);
 });
+
+it("a link from before there was weather opens clear, and a made-up weather does too", () => {
+  expect(decode(link({ weather: undefined, drip: 0.5, dripColor: "#3a1a0d" }))!.weather).toBe("clear");
+  expect(decode(link({ weather: "lava", weatherAmount: 9 }))).toMatchObject({ weather: "clear", weatherAmount: 1 });
+});

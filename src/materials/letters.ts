@@ -2,8 +2,7 @@ import * as THREE from "three";
 import type { Font } from "three/examples/jsm/loaders/FontLoader.js";
 import { chainLetter } from "./chain";
 import { FX_LAYER, furLetter } from "./fur";
-import { bubbleGeometry, coatGeometry, inflatedGeometry, lipFor, roomFor, valleys, type InflateOptions } from "../type/inflate";
-import { rng } from "../scene/random";
+import { bubbleGeometry, inflatedGeometry, roomFor, type InflateOptions } from "../type/inflate";
 import { packedLetter, yarnLetter } from "./pack";
 import { strandLetter } from "./strands";
 import { printed, type PrintId } from "./prints";
@@ -75,63 +74,6 @@ export function buildLetter(char: string, font: Font, style: StyleId, opt: Lette
   const clear = style === "glass" || (style === "print" && opt.pattern === "dots");
   mesh.receiveShadow = !clear;
   if (clear) { mesh.layers.set(FX_LAYER); mesh.userData.clear = true; }
-  return mesh;
-}
-
-/** The poured layer for a letter, or null where liquid makes no sense (a chain is mostly holes). */
-export function buildCoat(char: string, font: Font, style: StyleId, puff: number, amount: number, color: string, seed: number, hair: number, size: number) {
-  if (style === "chain") return null;
-  if (style === "bubble") { const geo = bubble(char, font, puff); return geo && foilCoat(char, font, geo, amount, color, seed); }
-  if (TRAITS[style]) puff = style === "crystal" ? 1 : BODY;
-  const lift = (style === "yarn" ? 1 : size) * ({ fur: hair * 0.66, plush: 0.05, yarn: 0.004, cereal: 0.012, sprinkles: 0.008, crystal: 0.02 }[style as string] ?? 0.002);
-  const geo = coatGeometry(char, font, isFur(style) ? puff * 0.8 : puff, amount, lift, seed);
-  if (!geo) return null;
-  return liquid(geo, color);
-}
-
-/** The poured layer over a simulated letter: its own skin, lifted where the liquid runs. */
-export function foilCoat(char: string, font: Font, geo: THREE.BufferGeometry, amount: number, color: string, seed: number, lift = 0.002) {
-  const P = geo.attributes.position.array, N = geo.attributes.normal.array, I = geo.index!.array, box = geo.boundingBox!;
-  const n = 160, wide = box.max.x - box.min.x, cell = wide / n, top = new Float32Array(n + 1).fill(-Infinity);
-  for (let i = 0; i < P.length; i += 3) { const k = Math.round((P[i] - box.min.x) / cell); top[k] = Math.max(top[k], P[i + 1]); }
-  valleys(top);
-  const limit = box.max.y - (box.max.y - box.min.y) * 0.45, base = 0.03 + amount * 0.06;
-  const drips: { x: number; y0: number; y1: number; r: number }[] = [];
-  for (let x = box.min.x, k = 0; x < box.max.x; k++) {
-    x += 0.05 + rng(seed, k, 31) * 0.055;
-    const t = top[Math.round((x - box.min.x) / cell)];
-    if (t > limit) drips.push({ x, y0: t, y1: t - base - (0.03 + rng(seed, k, 32) ** 1.6 * 0.36) * amount, r: 0.021 + rng(seed, k, 33) * 0.014 });
-  }
-  const lip = lipFor(char, font), tall = box.max.y - box.min.y;
-  const pos = new Float32Array(P.length), wet = new Uint8Array(P.length / 3);
-  for (let v = 0; v < wet.length; v++) {
-    const x = P[v * 3], y = P[v * 3 + 1], t = top[Math.round((x - box.min.x) / cell)];
-    let m = t > limit ? y - (t - base) : -0.1;
-    for (const d of drips) {
-      const c = Math.max(d.y1, Math.min(d.y0, y)), w = d.r * (1 + 0.45 * Math.max(0, 1 - (c - d.y1) / 0.07)) - Math.hypot(x - d.x, y - c);
-      const h = Math.max(0, Math.min(1, 0.5 + (w - m) / 0.05));
-      m += (w - m) * h + 0.025 * h * (1 - h);
-    }
-    const stop = lip(Math.max(0, Math.min(1, (x - box.min.x) / wide)));
-    if (stop >= 0) m = Math.min(m, y - box.min.y - stop * tall);
-    const e = Math.max(0, Math.min(1, m / 0.026)), up = m > 0 ? lift + 0.017 * Math.sqrt(1 - (1 - e) ** 2) : Math.max(-0.02, m * 0.8);
-    wet[v] = m > -0.02 ? 1 : 0;
-    for (let q = 0; q < 3; q++) pos[v * 3 + q] = P[v * 3 + q] + N[v * 3 + q] * up;
-  }
-  const index: number[] = [];
-  for (let i = 0; i < I.length; i += 3) if (wet[I[i]] && wet[I[i + 1]] && wet[I[i + 2]]) index.push(I[i], I[i + 1], I[i + 2]);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  return liquid(g, color);
-}
-
-function liquid(geo: THREE.BufferGeometry, color: string) {
-  const mesh = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({
-    color, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.04, specularIntensity: 0.8,
-  }));
-  mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }
 

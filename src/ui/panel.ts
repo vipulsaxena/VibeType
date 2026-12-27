@@ -1,7 +1,7 @@
 import { COLORS, inflates, STYLE_IDS, TRAITS, traitsOf, type StyleId, type Trait } from "../materials/styles";
 import { MIXED } from "../materials/pack";
 import { PRINT_IDS, type PrintId } from "../materials/prints";
-import { BACKDROPS, INTERACTIONS, mixFrom, mixWith, RATIOS, useMaterial, usePlace, type Layout, type LightId, type Scene, type SetId } from "../scene/state";
+import { BACKDROPS, mixFrom, mixWith, RATIOS, useMaterial, usePlace, type Layout, type LightId, type Scene, type SetId, type WeatherId } from "../scene/state";
 import type { LookId } from "../studio/develop";
 import { btn, Controls, el, grid, group, row } from "./controls";
 const PICTURES = import.meta.glob<string>("./materials/*.webp", { eager: true, import: "default", query: "?url" });
@@ -16,6 +16,8 @@ const FINISH: Record<LookId, string> = { clean: "Clean", editorial: "Editorial",
 const LAYOUTS: Record<Layout, string> = { stack: "Stack", press: "Press", arc: "Arc", wave: "Wave", scatter: "Scatter" };
 export const LIGHTS: Record<LightId, string> = { softbox: "Studio", strips: "Dramatic", gels: "Neon", daylight: "Sunlit" };
 
+const WEATHER: Record<WeatherId, string> = { clear: "Clear", mist: "Mist", rain: "Rain", snow: "Snow" };
+
 export type Hooks = {
   get: () => Scene;
   set: (patch: Partial<Scene>) => void;
@@ -24,7 +26,8 @@ export type Hooks = {
   resolved: (i: number) => { char: string; style: StyleId; color: string; print?: PrintId };
   count: () => number;
   font: (f: File) => void;
-  save: (clear: boolean, progress: (done: number) => void) => Promise<void>;
+  /** Leave the place out of saved pictures. */
+  clear: (on: boolean) => void;
   link: (() => void) | null; // not offered where the address bar is not ours
   brief: () => void;
   undo: () => void;
@@ -124,18 +127,11 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
     }, min, max, 0.01), () => uses(id))))], [hint, whole]);
   color.id = "colour";
 
-  // ── What is poured over them, or floats around them
-  const poured = el("output"), isOn = (v: (typeof INTERACTIONS)[string]) => { const S = h.get(); return v.drip ? S.drip > 0 && S.dripColor === v.dripColor : S.drip === 0 && v.floating > 0 === S.floating > 0; };
-  c.follow(() => { poured.textContent = Object.keys(INTERACTIONS).find((n) => isOn(INTERACTIONS[n])) ?? "Your own"; });
-  section("Topping", [el("div", { className: "chips" }, Object.entries(INTERACTIONS).map(([name, v]) => {
-    const b = c.press(btn("", () => h.set(v), `chip${v.drip ? "" : v.floating ? " loose" : " none"}`), () => isOn(v));
-    if (v.drip) b.style.background = v.dripColor;
-    b.title = name; b.setAttribute("aria-label", name);
-    return b;
-  })), c.when(c.dial("Amount", "drip", 0.05, 1, 0.05), () => h.get().drip > 0)], [poured]);
-
   // ── Light and air: both have a direction, so both are instruments you turn or push
   section("Light and air", [c.choice(LIGHTS, "light", 4), el("div", { className: "pair" }, [c.gauge("Light", (out) => c.knob(out)), c.gauge("Air", (out) => c.dish(out))])]);
+
+  // ── Weather: reaches every material and place, and follows the air
+  if (!h.only) section("Weather", [c.choice(WEATHER, "weather", 4), c.when(c.dial("Amount", "weatherAmount", 0.05, 1, 0.05), () => h.get().weather !== "clear")]);
 
   // ── Background
   const back = el("input", { type: "color", className: "swatch" });
@@ -158,7 +154,7 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
   root.append(more);
   into = more;
   section("Arrangement", [c.choice(LAYOUTS, "layout", 3), c.dial("Tumble", "tumble", 0, 1.5, 0.05), c.dial("Spacing", "spacing", -0.15, 0.4, 0.01),
-    c.when(c.dial("In the air", "floating", 0.05, 1, 0.05), () => h.get().floating > 0),
+    c.when(c.dial("Loose pieces", "floating", 0, 1, 0.05), () => h.get().set !== "relief"),
     row(btn("Shuffle", () => h.set({ seed: Math.floor(Math.random() * 1e6) })))]);
   c.when(section("Shape", [c.dial("Creases", "folds", 0, 1, 0.05)]), () => uses("balloon", "print", "chrome") || h.get().layout === "press");
   c.when(section("Fur", [c.dial("Fineness", "furDensity", 45, 170, 5, String),
@@ -181,15 +177,9 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
   file.onchange = () => { if (file.files?.[0]) h.font(file.files[0]); file.value = ""; };
   section("Font", [row(el("label", { className: "file" }, ["Use my font", file]))]);
   const clear = el("input", { type: "checkbox" });
+  clear.onchange = () => h.clear(clear.checked);
   section("Export", [el("label", { className: "line" }, ["Transparent background", clear]),
     row(btn("Copy image prompt", h.brief), ...(h.link ? [btn("Copy scene link", h.link)] : []))]);
-
-  const save = btn("Save picture", async () => {
-    save.disabled = true; save.textContent = "Rendering";
-    await h.save(clear.checked, (done) => { save.textContent = `Rendering ${Math.floor(done * 100)}%`; save.style.setProperty("--done", String(done)); });
-    save.disabled = false; save.textContent = "Save picture"; save.style.removeProperty("--done");
-  }, "primary");
-  root.append(el("footer", {}, [save]));
 
   c.sync();
   return c;

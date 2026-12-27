@@ -5,6 +5,8 @@ import { STYLE_IDS, TRAITS, type StyleId, type Traits } from "../materials/style
 export type Layout = "stack" | "press" | "arc" | "wave" | "scatter";
 export type SetId = "wall" | "relief" | "sky" | "frost" | "silk" | "water" | "meadow";
 export const SET_IDS: SetId[] = ["wall", "relief", "sky", "frost", "silk", "water", "meadow"];
+export type WeatherId = "clear" | "mist" | "rain" | "snow";
+export const WEATHER_IDS: WeatherId[] = ["clear", "mist", "rain", "snow"];
 export type LightId = "softbox" | "strips" | "gels" | "daylight";
 
 /** Everything that defines a picture. Plain JSON: it is also what a scene link carries. */
@@ -38,8 +40,8 @@ export type Scene = {
   zoom: number; // how much closer than the distance at which everything fits
   panX: number; // how far the picture is moved, in half picture heights
   panY: number;
-  drip: number; // liquid poured over the top, 0–1
-  dripColor: string;
+  weather: WeatherId; // reaches every material and every place
+  weatherAmount: number; // 0–1
   floating: number; // loose pieces in the air, 0–1
   blur: number; // how far the aperture is open, 0–1
   focus: number; // −1 nearer than the letters, 1 behind them
@@ -67,14 +69,6 @@ export function useMaterial(mix: StyleId[], S: Scene): Partial<Scene> {
   return { mix, ...Object.fromEntries(untouched.map((k) => [k, next[k]])) };
 }
 
-export const INTERACTIONS: Record<string, Pick<Scene, "drip" | "dripColor" | "floating">> = {
-  "None": { drip: 0, dripColor: "#3a1a0d", floating: 0 },
-  "Chocolate": { drip: 0.5, dripColor: "#3a1a0d", floating: 0.45 },
-  "Milk": { drip: 0.5, dripColor: "#fffaf0", floating: 0.45 },
-  "Strawberry": { drip: 0.5, dripColor: "#f0567f", floating: 0.45 },
-  "Honey": { drip: 0.45, dripColor: "#e08a12", floating: 0.3 },
-  "Floating": { drip: 0, dripColor: "#3a1a0d", floating: 0.75 },
-};
 export const BACKDROPS: Record<string, string> = {
   "Pink": "#f3a7bd", "Yellow": "#ffc21f", "Sky": "#9fc4ea", "Stone": "#e4dfd5", "White": "#f7f7f7", "Black": "#101012",
 };
@@ -94,7 +88,7 @@ export const RATIOS: Record<string, [number, number]> = { "4:5": [4, 5], "1:1": 
 
 export const DEFAULT: Scene = {
   text: "vibe\ntype", traits: {}, tint: "", print: "assorted", turn: 7, tilt: 3.5, zoom: 1, panX: 0, panY: 0, focus: 0, look: "editorial", seed: 7, layout: "stack", light: "softbox", lightAngle: 35, backdrop: BACKDROPS.Pink, set: "wall", wind: 0.35, windAngle: 12, moment: 0, ratio: "4:5",
-  ...BASE, mix: ["sprinkles"], over: {}, ...INTERACTIONS.Chocolate,
+  ...BASE, mix: ["sprinkles"], over: {}, floating: 0.45, weather: "clear", weatherAmount: 0.5,
 };
 
 export const encode = (s: Scene) => btoa(unescape(encodeURIComponent(JSON.stringify(s)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -103,7 +97,7 @@ export const FRONT = { turn: 7, tilt: 3.5, zoom: 1, panX: 0, panY: 0 };
 /** Limits for every number a scene link can carry; the same ranges as the dials in ui/panel.ts. */
 export const LIMITS = {
   puff: [0, 1.6], folds: [0, 1], furLength: [0.04, 0.32], furDensity: [45, 170], furClump: [0, 1], furComb: [0, 1.6], tumble: [0, 1.5],
-  spacing: [-0.15, 0.4], lightAngle: [-80, 80], lens: [24, 135], drip: [0, 1], floating: [0, 1], blur: [0, 1], focus: [-1, 1], wind: [0, 1], windAngle: [-180, 180], moment: [0, 1e4], turn: [-60, 60], tilt: [-25, 55], zoom: [0.75, 4], panX: [-1.6, 1.6], panY: [-1.2, 1.2], seed: [0, 1e6],
+  spacing: [-0.15, 0.4], lightAngle: [-80, 80], lens: [24, 135], weatherAmount: [0, 1], floating: [0, 1], blur: [0, 1], focus: [-1, 1], wind: [0, 1], windAngle: [-180, 180], moment: [0, 1e4], turn: [-60, 60], tilt: [-25, 55], zoom: [0.75, 4], panX: [-1.6, 1.6], panY: [-1.2, 1.2], seed: [0, 1e6],
 } as const;
 const isColor = (c: unknown) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
 
@@ -116,6 +110,7 @@ export function decode(h: string): Scene | null {
     const S = out as Scene;
     if (!("wind" in raw)) S.wind = 0; // made before there was wind: keep that picture as it was
     if (!SET_IDS.includes(S.set)) S.set = DEFAULT.set;
+    if (!WEATHER_IDS.includes(S.weather)) S.weather = "clear";
     S.mix = S.mix.map((m) => ((m as string) === "pearl" ? "bubble" : m)).filter((m) => STYLE_IDS.includes(m));
     if (!S.mix.length) S.mix = DEFAULT.mix;
     if (!(S.ratio in RATIOS)) S.ratio = DEFAULT.ratio;
@@ -137,7 +132,6 @@ export function decode(h: string): Scene | null {
     }
     if (!isColor(S.tint)) S.tint = "";
     if (!isColor(S.backdrop)) S.backdrop = DEFAULT.backdrop;
-    if (!isColor(S.dripColor)) S.dripColor = DEFAULT.dripColor;
     for (const o of Object.values(S.over)) if (o.color && !isColor(o.color)) delete o.color;
     return S;
   } catch { return null; }

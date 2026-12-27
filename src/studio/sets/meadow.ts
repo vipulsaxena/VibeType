@@ -69,6 +69,7 @@ if (vRnd.y > 0.985) diffuseColor.rgb = mix(diffuseColor.rgb, uLit, smoothstep(0.
       .replace("#include <opaque_fragment>", "outgoingLight += uTip * diffuseColor.rgb * smoothstep(0.3, 1.0, vH) * 0.35;\noutgoingLight = mix(outgoingLight, uHaze, smoothstep(6.0, 26.0, vFar));\n#include <opaque_fragment>");
   };
   mat.customProgramCacheKey = () => "vibe-grass";
+  mat.userData.holds = 0.32; // snow falls through between the blades
   const mesh = new THREE.Mesh(g, mat);
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;

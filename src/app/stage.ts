@@ -7,6 +7,7 @@ import { drift, floaters } from "../studio/air";
 import { makeStudio, RIGS } from "../studio/lights";
 import { fitted, outside, SETS, type Set as Place } from "../studio/sets";
 import { Still } from "../studio/still";
+import { expose, Weather } from "../studio/weather";
 import { $, calm, phone, say } from "./dom";
 import { Swell } from "./swell";
 
@@ -34,7 +35,7 @@ export class Stage {
   readonly swell = new Swell(this.word);
   private air = new THREE.Group();
   private view = $("#view");
-  private canvas = $<HTMLCanvasElement>("#stage");
+  readonly canvas = $<HTMLCanvasElement>("#stage");
   private marker = $("#mark");
   private renderer: THREE.WebGLRenderer;
   private world = new THREE.Scene();
@@ -45,8 +46,10 @@ export class Stage {
   private place: Place | null = null;
   private placeId = "";
   private still: Still;
+  private weather = new Weather();
   private env: { id: string; map: THREE.Texture } | null = null;
   private span = new THREE.Vector2(1, 1);
+  private feet = -0.5; // the lowest point of the letters, without loose hair: they stand on it
   private radius = 1;
   private busy = false; // a picture is being rendered: hands off the canvas
 
@@ -62,7 +65,7 @@ export class Stage {
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
     key.shadow.normalBias = 0.012;
-    world.add(key, key.target, rim, this.word, this.air);
+    world.add(key, key.target, rim, this.word, this.air, this.weather.object);
     this.still = new Still(renderer, world, camera, key);
   }
 
@@ -84,7 +87,7 @@ export class Stage {
   onFrame: () => void = () => {};
   /** Which instant of the wind the picture shows. */
   get moment() { return AIR.uTime.value; }
-  get windy() { return this.scene().wind > 0; }
+  get windy() { return this.scene().wind > 0 || this.scene().weather !== "clear"; }
   get moving() { return this.playing && this.windy; }
   play(on: boolean) {
     this.playing = on;
@@ -162,6 +165,7 @@ export class Stage {
     const c = box.getCenter(new THREE.Vector3());
     word.children.forEach((o) => { o.position.x -= c.x; o.position.y -= c.y; });
     span.set(box.max.x - box.min.x + hair * 2, box.max.y - box.min.y + hair * 2);
+    this.feet = (box.min.y - box.max.y) / 2;
     this.radius = span.length() / 2 + 0.3;
     this.version++;
     clearGroup(air);
@@ -228,14 +232,16 @@ export class Stage {
     const f = this.frameBox, { x: W, y: H } = this.pixels, seen = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), tall = seen * home;
     // the scene goes on beyond the picture, to the edges of the window
     const half = (tall * Math.max(f.x + f.w / 2, W - f.x - f.w / 2)) / (f.h / 2), high = (tall * Math.max(f.y + f.h / 2, H - f.y - f.h / 2)) / (f.h / 2);
+    this.weather.set(S, half, high, home, phone ? 0.5 : 1, this.still.focus);
     // sets are built for the camera at its starting place, with enough around that for it to move
-    const down = Math.atan((seen * high) / tall) + 0.06, front = home * 1.08 - (0.06 * home + span.y / 2) / Math.tan(down);
-    const id = [S.set, S.backdrop, S.seed, S.lightAngle, S.windAngle > 90 || S.windAngle < -90 ? 1 : 0, fitted(S) ? this.version : 0, span.x, span.y, half, high].map((v) => (typeof v === "number" ? v.toFixed(2) : v)).join();
+    const down = Math.atan((seen * high) / tall) + 0.06, front = home * 1.08 - (0.06 * home - this.feet) / Math.tan(down);
+    const id = [S.set, S.backdrop, S.seed, S.lightAngle, S.windAngle > 90 || S.windAngle < -90 ? 1 : 0, fitted(S) ? this.version : 0, span.x, span.y, this.feet, half, high].map((v) => (typeof v === "number" ? v.toFixed(2) : v)).join();
     if (id === this.placeId) return;
     this.placeId = id;
     if (this.place) { world.remove(this.place.object); clearGroup(this.place.object); this.place.object.userData.free?.(); }
-    this.place = SETS[S.set]({ S, floor: -span.y / 2, radius: this.radius, span, letters: this.word.children, palette: PLACES[S.set].palette ?? [], half, high, seen, front, far: camera.far * 0.6, light, dense: phone ? 0.4 : 1 });
+    this.place = SETS[S.set]({ S, floor: this.feet + 0.015, radius: this.radius, span, letters: this.word.children, palette: PLACES[S.set].palette ?? [], half, high, seen, front, far: camera.far * 0.6, light, dense: phone ? 0.4 : 1 });
     this.place.resize?.(this.pixels.x, this.pixels.y);
+    expose(this.place.object);
     world.add(this.place.object);
     this.still.ao.enabled = !this.place.sharp;
   }
@@ -271,7 +277,8 @@ export class Stage {
   /** What the panel leaves free of the window. */
   private free() {
     const v = this.view.getBoundingClientRect(), p = $("#panel").getBoundingClientRect(), beside = p.left > v.left + v.width * 0.4;
-    return { l: 0, t: 0, r: beside ? p.left - v.left : v.width, b: beside || p.top <= v.top ? v.height : Math.min(v.height, p.top - v.top) };
+    // the camera's own controls stand below and beside the picture, never on it
+    return { l: 0, t: 0, r: beside ? p.left - v.left : v.width, b: (beside || p.top <= v.top ? v.height : Math.min(v.height, p.top - v.top)) - (v.height > 300 ? 84 : 0) };
   }
   /** While the camera is in hand: the edges of the picture, and its thirds to compose by. */
   framing() { const c = $("#crop"); c.classList.remove("show"); c.classList.add("hold"); clearTimeout(this.held); this.held = window.setTimeout(() => c.classList.remove("hold"), 700); }
@@ -300,6 +307,7 @@ export class Stage {
     try {
       this.size(w, h, 0);
       if (this.place) this.place.object.visible = !clear;
+      this.weather.object.visible = !clear;
       for (let i = 0; i < samples; i++) {
         still.step(false);
         told((i + 1) / samples);
@@ -309,12 +317,43 @@ export class Stage {
       return await new Promise<Blob>((ok, no) => this.canvas.toBlob((b) => (b ? ok(b) : no(new Error("no image"))), "image/png"));
     } finally { // also when it runs out of memory, or the live view would stay frozen
       if (this.place) this.place.object.visible = true;
+      this.weather.object.visible = true;
       still.ao.enabled = !this.place?.sharp;
       still.glowing = true;
       if (clear) this.seeThrough(false);
       this.busy = false;
       this.resize();
     }
+  }
+
+  /** The widest picture this device can draw. */
+  get widest() { return this.renderer.capabilities.maxTextureSize; }
+
+  /** Somebody is filming: the air must not rest. */
+  awake() { this.fresh = performance.now(); }
+
+  /** Draw a take, two steps of time to a frame: what moves is blurred as in a real camera. `shown` says whether to go on. */
+  async roll<T extends { moment: number }>(w: number, h: number, take: T[], set: (shot: T) => void, shown: (i: number) => Promise<boolean>) {
+    const { still } = this, at = this.moment;
+    this.busy = true;
+    this.swell.finish();
+    try {
+      this.size(w, h, 4);
+      still.sample = 0;
+      for (let i = 0; i < take.length; i++) {
+        const before = take[Math.max(0, i - 1)], shot = take[i];
+        for (const half of i ? [0.5, 1] : [1, 1, 1]) {
+          const n = still.sample;
+          set(shot);
+          this.fit();
+          this.blow(before.moment + (shot.moment - before.moment) * half);
+          still.live = 0.5; still.sample = n;
+          still.step();
+        }
+        if (!(await shown(i))) break;
+        if (i % 2) await new Promise((ok) => setTimeout(ok));
+      }
+    } finally { this.busy = false; this.blow(at); this.settle(); }
   }
 
   /** Refraction needs something behind it. With no backdrop, glass becomes a clear, glossy film instead. */

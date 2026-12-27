@@ -11,7 +11,7 @@ const browser = await chromium.launch({
   executablePath: existsSync(local) ? local : undefined,
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
 });
-const LIGHT = { text: "l", mix: ["bubble"], drip: 0, floating: 0, blur: 0, wind: 0 }; // quick to draw without a graphics card
+const LIGHT = { text: "l", mix: ["bubble"], floating: 0, blur: 0, wind: 0 }; // quick to draw without a graphics card
 const scene = (o) => `#${Buffer.from(JSON.stringify({ ...LIGHT, ...o })).toString("base64url")}`;
 
 const opener = (mine) => async (hash, options = {}, query = "") => {
@@ -56,7 +56,7 @@ const tests = {
     await page.fill("textarea", "ok");
     assert.ok(await rests(page), "drawing stops once the picture is sharp");
     const file = page.waitForEvent("download");
-    await press(page, "Save picture");
+    await press(page, "Take picture");
     assert.equal((await file).suggestedFilename(), "vibetype-ok.png");
     assert.deepEqual(trouble, []);
   },
@@ -96,7 +96,7 @@ const tests = {
     assert.deepEqual(trouble, []);
   },
   async "turns, moves and zooms the camera, and goes back"(open) {
-    const { page, trouble } = await open(scene({}));
+    const { page, trouble } = await open(scene({}), { viewport: { width: 400, height: 640 } });
     const view = () => page.evaluate(() => { const s = JSON.parse(atob(localStorage.getItem("vibetype-scene").replace(/-/g, "+").replace(/_/g, "/"))); return [s.turn, s.tilt, s.zoom, s.panX]; });
     const drag = async () => { await page.mouse.move(60, 60); await page.mouse.down(); await page.mouse.move(100, 60, { steps: 4 }); await page.mouse.up(); };
     await drag();
@@ -139,8 +139,33 @@ const tests = {
   },
   async "is still for people who ask for less motion"(open) {
     const { page } = await open(scene({ wind: 0.5 }), { reducedMotion: "reduce" });
-    assert.equal(await page.textContent("#play"), "Play");
+    assert.equal(await page.getAttribute("#play", "aria-label"), "Play");
     assert.ok(await rests(page));
+  },
+  async "films a move and hands over a video"(open) {
+    const { page, trouble } = await open(scene({ ratio: "1:1" }), { viewport: { width: 700, height: 420 } });
+    await press(page, "Video"); await press(page, "Push in"); await press(page, "Record");
+    await page.waitForTimeout(500);
+    const file = page.waitForEvent("download");
+    await press(page, "Stop recording");
+    assert.equal((await file).suggestedFilename(), "vibetype-l.mp4");
+    await page.waitForFunction(() => document.querySelector("#result video").duration > 0.1);
+    assert.equal((await page.textContent("#zoomed")), "1.0×", "the camera goes back to where the move began");
+    assert.deepEqual(trouble, []);
+  },
+  async "lets the weather reach the letters, and only draws while it moves"(open) {
+    const { page, trouble } = await open(scene({}));
+    const look = () => page.evaluate(() => document.querySelector("#stage").toDataURL());
+    assert.ok(await rests(page));
+    const before = await look();
+    await press(page, "Snow");
+    assert.ok(await page.isVisible("#play"));
+    await press(page, "Pause");
+    assert.ok(await rests(page));
+    assert.notEqual(await look(), before);
+    await press(page, "Clear");
+    assert.ok(await rests(page));
+    assert.deepEqual(trouble, []);
   },
   async "builds every set without errors"(open) {
     const { page, trouble } = await open(scene({}));

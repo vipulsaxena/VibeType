@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { FontLoader, type Font } from "three/examples/jsm/loaders/FontLoader.js";
 import fredoka from "../fonts/fredoka-600.typeface.json";
-import { BODY, buildCoat, buildLetter, foilCoat, glyphWidth } from "../materials/letters";
+import { BODY, buildLetter, glyphWidth } from "../materials/letters";
 import { COLORS, inflates, isFoil, isFur, traitsOf, type StyleId } from "../materials/styles";
 import { PRINT_COLORS, PRINT_IDS, type PrintId } from "../materials/prints";
+import { expose } from "../studio/weather";
 import { rng } from "../scene/random";
 import { PLACES, RATIOS, type Scene } from "../scene/state";
 import { blockWeight, inflate, lockUp, outlines, pillowGeometry } from "../type/press";
@@ -192,24 +193,19 @@ export class Word {
         const fur = isFur(style);
         const foil = pressed ? this.block.set[i] : isFoil(style) ? this.singles.get(`${c}|${this.shape()}`) : undefined;
         // only what cannot be changed in place asks for a new letter
-        const own = traitsOf(style, S.traits), made = inflates(style) ? S.puff : style === "yarn" || style === "chain" ? own.join() : style === "plush" && !S.drip ? "" : own[0];
-        const id = [pressed ? this.block.id : "", i, c, style, color, print, made, S.drip, S.drip ? S.dripColor : "", packed(style) ? S.seed : 0, fur ? `${shells},${hairs},${S.seed},${S.furLength},${S.furDensity},${S.furClump},${S.furComb}` : S.folds, this.fontId].join("|");
+        const own = traitsOf(style, S.traits), made = inflates(style) ? S.puff : style === "yarn" || style === "chain" ? own.join() : style === "plush" ? "" : own[0];
+        const id = [pressed ? this.block.id : "", i, c, style, color, print, made, packed(style) ? S.seed : 0, fur ? `${shells},${hairs},${S.seed},${S.furLength},${S.furDensity},${S.furClump},${S.furComb}` : S.folds, this.fontId].join("|");
         let obj = this.kept.get(id);
         if (!obj) {
           say(`Building ${i + 1} of ${total}`);
           if (!this.manual) await new Promise((ok) => setTimeout(ok)); // keep typing smooth
           if (mine !== this.job) { for (const [k, o] of fresh) if (!this.kept.has(k)) clearGroup(o); return; }
           obj = buildLetter(c, this.font, style, { ...S, res: 144, seam: S.folds, shells, hairs, color, pattern: print, seed: S.seed + i }, foil?.geo);
-          const bare = obj;
           obj.userData.char = c;
           obj.userData.rise = this.middle(c); // back onto a shared baseline
-          obj.userData.width = glyphWidth(bare, style === "fur" ? this.hair() * 0.9 : fur ? 0.04 : 0);
-          if (S.drip) {
-            const onFoil = foil && !(["fur", "plush", "yarn", "chain"] as StyleId[]).includes(style);
-            const coat = onFoil ? foilCoat(c, this.font, foil.geo, S.drip, S.dripColor, S.seed + i, packed(style) ? 0.012 : 0.002) : pressed && isFur(style) ? foilCoat(c, this.font, foil!.geo, S.drip, S.dripColor, S.seed + i, this.hair() * 0.5) : buildCoat(c, this.font, style, S.puff, S.drip, S.dripColor, S.seed + i, S.furLength, own[0]);
-            if (coat) { const g = new THREE.Group(); g.userData = bare.userData; g.add(bare, coat); obj = g; }
-          }
-          obj.userData.size = new THREE.Box3().setFromObject(bare).getSize(new THREE.Vector3());
+          obj.userData.width = glyphWidth(obj, style === "fur" ? this.hair() * 0.9 : fur ? 0.04 : 0);
+          expose(obj);
+          obj.userData.size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
         }
         obj.userData.index = i; obj.userData.color = color;
         // yarn and chain are not simulated: they only take the size the block gives them

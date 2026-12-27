@@ -76,18 +76,21 @@ store.onChange = (keys) => {
 const panel = buildPanel($("#panel"), {
   get: scene, set: (patch) => void store.set(patch), selected: () => store.selected, select: (i) => store.select(i), resolved: (i) => word.resolved(i), count: () => word.letters().length,
   font: async (f) => { await word.useFont(f); store.onSync(); },
-  async save() {
-    if (!player) return;
-    const [a, b] = RATIOS[scene().ratio], k = (phone ? 2048 : 3840) / Math.max(a, b);
-    const png = new Promise<Blob>((ok) => { taken = ok; });
-    player.SendMessage("Studio", "Shoot", `${Math.round(a * k)},${Math.round(b * k)}`);
-    const url = URL.createObjectURL(await png);
-    Object.assign(document.createElement("a"), { href: url, download: "vibetype-unity.png" }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-  },
+  clear: () => {},
   link: null, brief: () => {}, undo: () => store.undo(), undoable: () => store.undoable,
   only: { materials: MATERIALS, places: ["wall"] },
 });
+
+const shutter = $<HTMLButtonElement>("#shutter");
+shutter.onclick = async () => {
+  if (!player) return;
+  const [a, b] = RATIOS[scene().ratio], k = (phone ? 2048 : 3840) / Math.max(a, b);
+  const png = new Promise<Blob>((ok) => { taken = ok; });
+  player.SendMessage("Studio", "Shoot", `${Math.round(a * k)},${Math.round(b * k)}`);
+  const url = URL.createObjectURL(await png);
+  Object.assign(document.createElement("a"), { href: url, download: "vibetype-unity.png" }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+};
 
 const camera = new Camera(canvas, scene, (v) => void store.set(v), () => $("#crop").clientHeight, () => {});
 const key = (id: string, on: () => void) => { const b = $<HTMLButtonElement>(id); b.onclick = () => { on(); store.onSync(); }; return b; };

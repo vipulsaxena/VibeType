@@ -1,10 +1,11 @@
 import "./ui/styles.css";
-import { $ } from "./app/dom";
+import { $, say } from "./app/dom";
 import { Camera, VIEW_KEYS } from "./app/camera";
 import { Output } from "./app/output";
 import { Stage } from "./app/stage";
 import { Store } from "./app/store";
 import { Word } from "./app/word";
+import { Film, type Move } from "./app/film";
 import { FRONT, type Scene } from "./scene/state";
 import { buildPanel } from "./ui/panel";
 
@@ -38,6 +39,7 @@ store.onChange = (keys) => {
   return done;
 };
 
+let clear = false; // without the place around the letters
 const panel = buildPanel($("#panel"), {
   get: scene,
   set: (patch) => void store.set(patch),
@@ -46,7 +48,7 @@ const panel = buildPanel($("#panel"), {
   resolved: (i) => word.resolved(i),
   count: () => word.letters().length,
   font: async (f) => { await word.useFont(f); store.onSync(); },
-  save: async (clear, progress) => { if (stale) { clearTimeout(wait); await rebuild(); } await output.save(clear, progress); },
+  clear: (on) => { clear = on; },
   link: output.linkable ? () => void output.copyLink() : null,
   brief: () => void output.copyBrief(),
   undo: () => store.undo(),
@@ -54,7 +56,7 @@ const panel = buildPanel($("#panel"), {
 });
 // ── Moving air can be stopped at the instant that looks best; that instant is what gets saved ──
 const play = $<HTMLButtonElement>("#play");
-const playing = () => { play.hidden = !stage.windy; play.textContent = stage.moving ? "Pause" : "Play"; };
+const playing = () => { play.hidden = !stage.windy; const does = stage.moving ? "Pause" : "Play"; play.setAttribute("aria-label", does); play.title = `${does} the air`; };
 play.onclick = () => stage.play(!stage.moving);
 stage.onPlay = playing;
 stage.onFrame = () => panel.frame();
@@ -76,6 +78,51 @@ const viewfinder = () => {
   $("#zoomed").textContent = `${scene().zoom.toFixed(1)}×`;
   front.hidden = VIEW_KEYS.every((k) => scene()[k] === FRONT[k as keyof typeof FRONT]);
 };
+
+// ── The shutter: a picture, or a film ──
+const film = new Film(stage, store), shutter = $<HTMLButtonElement>("#shutter"), panelBox = $("#panel"), moves = $("#moves");
+let filming = false, by: Move = "hand", working = false; // working: a picture or a film is being finished
+const mode = () => {
+  $("#photo").setAttribute("aria-pressed", String(!filming)); $("#video").setAttribute("aria-pressed", String(filming));
+  moves.hidden = !filming || film.rolling || working;
+  moves.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.move === by)));
+  shutter.className = `${filming ? "film" : ""} ${film.rolling ? "rolling" : ""} ${working ? "working" : ""}`;
+  shutter.setAttribute("aria-label", working ? "Cancel" : film.rolling ? "Stop recording" : filming ? "Record" : "Take picture");
+  shutter.disabled = working && !filming;
+  document.body.classList.toggle("shooting", film.rolling || working);
+  panelBox.inert = working; $("#rail").inert = working; $("#modes").inert = $("#zoom").inert = working || film.rolling;
+};
+const done = (v: number) => { shutter.style.setProperty("--done", String(v)); };
+$("#photo").onclick = () => { filming = false; mode(); };
+$("#video").onclick = () => { filming = true; mode(); };
+moves.querySelectorAll("button").forEach((b) => { b.onclick = () => { by = b.dataset.move as Move; mode(); }; });
+const thirds = $("#thirds");
+thirds.onclick = () => thirds.setAttribute("aria-pressed", String($("#crop").classList.toggle("grid")));
+shutter.onclick = async () => {
+  if (film.rolling || (working && filming)) return film.stop();
+  if (working) return;
+  if (stale) { clearTimeout(wait); await rebuild(); }
+  if (!filming) {
+    working = true; mode();
+    await output.save(clear, (v) => { done(v); say(`Finishing the picture ${Math.floor(v * 100)}%`); });
+    say("");
+  } else {
+    if (!("VideoEncoder" in window)) return say("This browser can’t make videos. Use a current Chrome, Edge or Safari.");
+    const rec = film.record(by, (s) => say(`Recording 0:${String(Math.floor(s)).padStart(2, "0")}`));
+    mode();
+    await rec;
+    working = true; mode();
+    try {
+      const mp4 = await film.develop((v) => { done(v); say(`Finishing the video ${Math.floor(v * 100)}%`); });
+      say("");
+      if (mp4) await output.keep(mp4, "mp4");
+    } catch { say("The video couldn’t be made on this device. Try a shorter one, or a current Chrome or Safari."); }
+  }
+  working = false; done(0); mode();
+  store.onSync();
+};
+mode();
+
 addEventListener("keydown", (e) => {
   // a text box has its own undo
   if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== "z" || (e.target as HTMLElement).matches?.("textarea")) return;

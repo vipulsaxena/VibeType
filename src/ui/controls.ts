@@ -38,7 +38,7 @@ export class Controls {
   /** Controls that would do nothing right now are not shown. One that is in use never vanishes under the hand. */
   when<T extends HTMLElement>(n: T, on: () => boolean) { this.follow(() => { if (!n.contains(document.activeElement)) n.hidden = !on(); }); return n; }
 
-  choice<T extends string>(names: Record<T, string>, key: "layout" | "light" | "look", columns: number) {
+  choice<T extends string>(names: Record<T, string>, key: "layout" | "light" | "look" | "weather", columns: number) {
     return grid(columns, ...(Object.keys(names) as T[]).map((id) => this.press(btn(names[id], () => this.set({ [key]: id } as Partial<Scene>)), () => (this.get()[key] as string) === id)));
   }
 

@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import type { Font } from "three/examples/jsm/loaders/FontLoader.js";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { rng } from "../scene/random";
 import { MarchingCubes } from "three/examples/jsm/objects/MarchingCubes.js";
 
 /**
@@ -346,107 +345,4 @@ export function bubbleGeometry(char: string, font: Font, puff: number): THREE.Bu
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
   return geo;
-}
-
-/** Clear the columns that dip between two higher sides, as in a v: nothing is poured there, so it would be a stray blob. */
-export function valleys(top: Float32Array) {
-  const n = top.length, left = new Float32Array(n), right = new Float32Array(n), val = (i: number) => (Number.isFinite(top[i]) ? top[i] : -Infinity);
-  for (let i = 0, m = -Infinity; i < n; i++) left[i] = m = Math.max(m, val(i));
-  for (let i = n - 1, m = -Infinity; i >= 0; i--) right[i] = m = Math.max(m, val(i));
-  for (let i = 0; i < n; i++) if (Math.min(left[i], right[i]) - val(i) > 0.1) top[i] = NaN;
-}
-/** For each column, the row where the top stroke ends above an opening with more letter under it. −1 where there is none. */
-function lips(D: Float32Array, n: number) {
-  return Int16Array.from({ length: n }, (_, x) => {
-    let y = n - 1;
-    while (y >= 0 && D[x + y * n] <= 0) y--;
-    while (y >= 0 && D[x + y * n] > 0) y--;
-    const at = y;
-    while (y >= 0 && D[x + y * n] <= 0) y--;
-    return y < 0 ? -1 : at;
-  });
-}
-const lipCache = new WeakMap<Font, Map<string, (u: number) => number>>();
-/** The same lip for a simulated letter, as shares of its box: across 0–1 in, up 0–1 out. */
-export function lipFor(char: string, font: Font): (u: number) => number {
-  let known = lipCache.get(font);
-  if (!known) lipCache.set(font, (known = new Map()));
-  let made = known.get(char);
-  if (!made) {
-    const n = 128, f = glyphField(char, font, n, 0, 0.1);
-    if (!f) return () => -1;
-    const at = lips(f.D, n), ink = [...f.D.keys()].filter((i) => f.D[i] > 0), xs = ink.map((i) => i % n), ys = ink.map((i) => Math.floor(i / n));
-    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    made = (u) => { const y = at[Math.round(x0 + u * (x1 - x0))]; return y === undefined || y < 0 ? -1 : (y - y0) / (y1 - y0); };
-    known.set(char, made);
-  }
-  return made;
-}
-
-/**
- * Liquid poured over the top of a letter. It shares the letter's own height field, thickened
- * inside a mask made of a wavy top edge and long rounded drips, and tucks under it elsewhere.
- */
-export function coatGeometry(char: string, font: Font, puff: number, amount: number, lift: number, seed: number): THREE.BufferGeometry | null {
-  const res = 144;
-  const f = glyphField(char, font, res, 0, 0.13);
-  if (!f) return null;
-  const { half, coord } = f, step = (2 * half) / res, { by } = swollen(f.D, res, half, 0.012 + puff * 0.016);
-  const D = f.D.map((d) => d + by + lift);
-  const V = solveMembrane(D, res, step);
-  const thick = D.map((d) => d + 0.012);
-  const T = solveMembrane(thick, res, step);
-
-  const top = new Float32Array(res).fill(NaN);
-  for (let x = 0; x < res; x++) for (let y = res - 1; y >= 0; y--) if (D[x + y * res] > 0) { top[x] = coord(y); break; }
-  // liquid lands on the upper half only: no stray blobs on low outer curves, no puddles in a u
-  let hi = -Infinity, lo = Infinity;
-  for (let i = 0; i < D.length; i++) if (D[i] > 0) { const y = coord(Math.floor(i / res)); hi = Math.max(hi, y); lo = Math.min(lo, y); }
-  valleys(top);
-  for (let x = 0; x < res; x++) if (top[x] < hi - (hi - lo) * 0.45) top[x] = NaN;
-  const base = 0.03 + amount * 0.06;
-  const drips: { x: number; y0: number; y1: number; r: number }[] = [];
-  for (let x = -half, k = 0; x < half; k++) {
-    x += 0.05 + rng(seed, k, 31) * 0.055;
-    const t = top[Math.round((x / half) * (res / 2) + res / 2)];
-    if (Number.isNaN(t) || t === undefined) continue;
-    const long = rng(seed, k, 32) ** 1.6;
-    drips.push({ x, y0: t, y1: t - base - (0.03 + long * 0.36) * amount, r: 0.019 + rng(seed, k, 33) * 0.013 });
-  }
-  const lip = lips(D, res);
-  let M = new Float32Array(res * res);
-  for (let y = 0; y < res; y++) for (let x = 0; x < res; x++) {
-    const px = coord(x), py = coord(y);
-    let m = Number.isNaN(top[x]) ? -1 : py - (top[x] - base);
-    for (const d of drips) {
-      const c = Math.max(d.y1, Math.min(d.y0, py));
-      const tip = Math.max(0, 1 - (c - d.y1) / 0.07); // bead of liquid at the end of each drip
-      const v = d.r * (1 + 0.45 * tip) - Math.hypot(px - d.x, py - c);
-      const h = Math.max(0, Math.min(1, 0.5 + (v - m) / 0.05)); // smooth union: webs between drips
-      m = m + (v - m) * h + 0.025 * h * (1 - h);
-    }
-    if (lip[x] >= 0) m = Math.min(m, py - coord(lip[x])); // it beads at the lip and never bridges an opening
-    M[x + y * res] = Math.max(-0.1, Math.min(0.1, m));
-  }
-  for (let it = 0; it < 2; it++) {
-    const b = M.slice();
-    for (let y = 1; y < res - 1; y++) for (let x = 1; x < res - 1; x++) {
-      const i = x + y * res;
-      b[i] = (M[i] * 4 + (M[i - 1] + M[i + 1] + M[i - res] + M[i + res]) * 2 + M[i - res - 1] + M[i - res + 1] + M[i + res - 1] + M[i + res + 1]) / 16;
-    }
-    M = b;
-  }
-  const mc = getCubes(res);
-  mc.reset();
-  const k = 0.35 + puff * 0.8, H = new Float32Array(res * res);
-  for (let i = 0; i < H.length; i++) {
-    const e = Math.max(0, Math.min(1, M[i] / 0.026));
-    H[i] = M[i] > 0 ? V[i] + (T[i] - V[i]) * Math.sqrt(1 - (1 - e) ** 2) : V[i] + M[i] * 0.35;
-  }
-  for (let z = 0; z < res; z++) {
-    const zk = (coord(z) / k) ** 2;
-    for (let i = 0; i < H.length; i++) mc.field[i + z * H.length] = H[i] - zk;
-  }
-  mc.update();
-  return harvest(mc, half);
 }
