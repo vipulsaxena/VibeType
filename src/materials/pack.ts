@@ -82,7 +82,10 @@ export function pieceMaterial(id: PieceId): THREE.MeshPhysicalMaterial {
 
 /** One picked colour gives a family of close shades; "mixed" keeps the full assortment. */
 export function pieceColors(id: PieceId, color: string): THREE.Color[] {
-  if (color === MIXED) return mixes[id].map((c) => new THREE.Color(c));
+  return color === MIXED ? mixes[id].map((c) => new THREE.Color(c)) : shades(color);
+}
+/** A family of close shades. */
+export function shades(color: string): THREE.Color[] {
   const hsl = { h: 0, s: 0, l: 0 };
   new THREE.Color(color).getHSL(hsl);
   return [-0.1, -0.04, 0, 0.05, 0.1].map((d) => new THREE.Color().setHSL((hsl.h + d * 0.2 + 1) % 1, hsl.s, Math.max(0.03, Math.min(0.95, hsl.l + d))));
@@ -167,8 +170,8 @@ export function packedLetter(geo: THREE.BufferGeometry, id: PieceId, color: stri
 }
 
 /** Three-ply yarn as real geometry, swept along any path that knows which way is "out". */
-function yarn(points: THREE.Vector3[], out: THREE.Vector3[], width: number): THREE.BufferGeometry {
-  const ring = 16, pos = new Float32Array(points.length * ring * 3), index: number[] = [];
+export function yarn(points: THREE.Vector3[], out: THREE.Vector3[], width: number, ring = 16): THREE.BufferGeometry {
+  const pos = new Float32Array(points.length * ring * 3), index: number[] = [];
   const t = new THREE.Vector3(), s = new THREE.Vector3(), o = new THREE.Vector3();
   let run = 0;
   points.forEach((p, i) => {

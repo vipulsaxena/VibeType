@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { inflates, STYLE_IDS, TRAITS } from "../../src/materials/styles";
+import { anyColor, FAMILIES, inflates, STYLE_IDS, TRAITS } from "../../src/materials/styles";
 import { rng } from "../../src/scene/random";
-import { decode, DEFAULT, encode, mixFrom, mixWith, PLACES, useMaterial, usePlace, type Scene } from "../../src/scene/state";
+import { apart, deal } from "../../src/scene/deal";
+import { decode, DEFAULT, encode, mixFrom, mixWith, PLACES, under, useMaterial, usePlace, type Scene } from "../../src/scene/state";
 
 const link = (o: object) => encode({ ...DEFAULT, ...o } as Scene);
 
@@ -27,9 +28,10 @@ describe("scene links", () => {
   });
   it("made before there was wind stay still", () => {
     const old: Partial<Scene> = { ...DEFAULT };
-    delete old.wind; delete old.set;
-    expect(decode(encode(old as Scene))).toMatchObject({ wind: 0, set: "wall" });
-    expect(decode(link({ set: "moon" }))!.set).toBe("wall");
+    delete old.wind; delete old.set; delete old.layout;
+    expect(decode(encode(old as Scene))).toMatchObject({ wind: 0, set: "wall", layout: "stack" });
+    expect(decode(link({ set: "moon" }))!.set).toBe("plain");
+    for (const set of ["relief", "silk", "frost"]) expect(decode(link({ set, backdrop: "#1d1e21" }))).toMatchObject({ set: "wall", backdrop: "#1d1e21" }); // places there used to be
   });
   it("give every number a limit", () => {
     const wild = Object.fromEntries(Object.entries(DEFAULT).filter(([, v]) => typeof v === "number").map(([k]) => [k, 1e12]));
@@ -83,10 +85,58 @@ it("each material keeps its own size and amount, and a link cannot push them too
 });
 
 it("a material either holds air or has traits of its own", () => {
-  expect(STYLE_IDS.filter(inflates)).toEqual(["chrome", "glass", "balloon", "print", "bubble"]);
+  expect(STYLE_IDS.filter(inflates)).toEqual(["chrome", "holo", "nacre", "balloon", "print", "bubble", "glass", "soft"]);
 });
 
 it("a link from before there was weather opens clear, and a made-up weather does too", () => {
   expect(decode(link({ weather: undefined, drip: 0.5, dripColor: "#3a1a0d" }))!.weather).toBe("clear");
   expect(decode(link({ weather: "lava", weatherAmount: 9 }))).toMatchObject({ weather: "clear", weatherAmount: 1 });
+});
+
+describe("Generate", () => {
+  it("deals another hand every time, and the same one for the same number", () => {
+    const hands = Array.from({ length: 400 }, (_, i) => JSON.stringify(deal(i * 2477, DEFAULT)));
+    expect(new Set(hands).size).toBe(400);
+    expect(deal(12, DEFAULT)).toEqual(deal(12, DEFAULT));
+  });
+  it("gives every letter any colour there is, and hands of different sizes", () => {
+    const colors = new Set(Array.from({ length: 300 }, (_, i) => anyColor("soft", i, i % 7)));
+    expect(colors.size).toBeGreaterThan(290);
+    for (const c of colors) expect(c).toMatch(/^#[0-9a-f]{6}$/);
+    expect(new Set(Array.from({ length: 60 }, (_, i) => deal(i, DEFAULT).mix!.length)).size).toBeGreaterThan(4);
+  });
+  it("stays within what a link may carry, and leaves the words, the format and the air alone", () => {
+    for (let i = 0; i < 120; i++) for (const mixed of [true, false]) {
+      const S: Scene = { ...DEFAULT, text: "ok", ratio: "1:1", wind: 0.3, hover: 0.7, ...deal(i * 991, { ...DEFAULT, set: "sky", hover: 0.7 }, mixed) };
+      expect(decode(encode(S))).toEqual(S);
+      expect([S.text, S.ratio, S.wind]).toEqual(["ok", "1:1", 0.3]);
+    }
+  });
+  it("keeps still or floating, and one material or a mix, as they were chosen", () => {
+    for (let i = 0; i < 120; i++) {
+      expect(deal(i, DEFAULT)).not.toHaveProperty("hover");
+      expect(deal(i, { ...DEFAULT, mix: ["fur"] }).mix).toHaveLength(1);
+      expect(deal(i, { ...DEFAULT, mix: ["fur"] }, true).mix!.length).toBeGreaterThan(1);
+    }
+  });
+  it("changes the place, the tone and the elements every time, and in the end reaches all of them", () => {
+    let S: Scene = { ...DEFAULT, mix: ["fur"] };
+    const seen = { set: new Set(), tone: new Set(), around: new Set(), weather: new Set(), light: new Set(), mix: new Set() };
+    for (let i = 0; i < 400; i++) {
+      const next = { ...S, ...deal(i * 37, S) };
+      expect([next.set === S.set, next.tone === S.tone, next.around === S.around, next.mix[0] === S.mix[0], next.floating > 0]).toEqual([false, false, false, false, true]);
+      S = next;
+      for (const k of Object.keys(seen) as (keyof typeof seen)[]) seen[k].add(String(S[k]));
+    }
+    expect(Object.values(seen).map((s) => s.size)).toEqual([5, 6, 14, 6, 4, 25]);
+  });
+  it("never lets a word of one colour sink into its background", () => {
+    for (let i = 0; i < 600; i++) {
+      const S = { ...DEFAULT, ...deal(i * 13, { ...DEFAULT, mix: ["soft"] }) };
+      if (S.tint) expect(apart(S.tint, under(S))).toBeGreaterThan(0.2);
+    }
+  });
+});
+it("every material belongs to one family", () => {
+  expect(Object.values(FAMILIES).flat().sort()).toEqual([...STYLE_IDS].sort());
 });

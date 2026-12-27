@@ -18,7 +18,7 @@ const CLOUDS = 9;
 const FRAG = /* glsl */ `
 uniform vec3 uHaze, uHigh, uLit, uShade, uSun;
 uniform vec4 uCloud[${CLOUDS}];
-uniform float uTime, uSeen, uLow, uBlow;
+uniform float uTime, uSeen, uLow, uBlow, uShine;
 varying vec3 vDir;
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float noise(vec2 p) {
@@ -54,6 +54,7 @@ void main() {
     vec3 white = mix(uShade, uLit, 0.35 + 0.65 * light);
     c = mix(c, white, smoothstep(0.0, 0.75, body) * (k.w < 0.12 ? 0.8 : 0.96) * smoothstep(uLow - 0.02, uLow + 0.06, q.y + 0.04));
   }
+  c += uShine * vec3(1.0, 0.78, 0.45) * (0.3 * pow(s, 9.0) + 0.9 * pow(s, 260.0) + 9.0 * smoothstep(0.9993, 0.9996, s));
   gl_FragColor = vec4(c, 1.0);
 }`;
 
@@ -67,8 +68,8 @@ export function sky({ S, light, far, seen }: Shot, low: number) {
     return new THREE.Vector4(side * (0.5 + r(1) * 1.1), Math.max(low + 0.3, -0.2) + ((i - 4) / 4) * (0.95 - Math.max(low + 0.3, -0.2)), 0.12 + r(3) * 0.13, 0.055 + r(3) * 0.06); // as high as they are long, or they turn into streaks
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(far, 48, 24), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false,
-    uniforms: { uTime: AIR.uTime, uBlow: { value: Math.cos((S.windAngle * Math.PI) / 180) < 0 ? -1 : 1 }, uHaze: { value: haze }, uHigh: { value: high }, uLit: { value: lit }, uShade: { value: shade }, uCloud: { value: clouds }, uSeen: { value: seen }, uLow: { value: low }, uSun: { value: new THREE.Vector3(-light.x * 0.35, 0.1, -1).normalize() } },
+    name: "sky", side: THREE.BackSide, depthWrite: false,
+    uniforms: { uTime: AIR.uTime, uBlow: { value: Math.cos((S.windAngle * Math.PI) / 180) < 0 ? -1 : 1 }, uHaze: { value: haze }, uHigh: { value: high }, uLit: { value: lit }, uShade: { value: shade }, uCloud: { value: clouds }, uSeen: { value: seen }, uLow: { value: low }, uShine: { value: S.weather === "sun" ? 1 : 0 }, uSun: { value: new THREE.Vector3(-light.x * 0.35, 0.1, -1).normalize() } },
     vertexShader: "varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
     fragmentShader: FRAG,
   }));

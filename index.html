@@ -3,11 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>VibeType</title>
+    <title>Vibe.type</title>
     <meta name="claude:search" content="A 3D typography studio. Type any words and set each letter in fur, yarn, cereal, sprinkles, ice crystal, chrome, glass, foil balloon, bubble letters or gold chain. Add rain, snow or mist, light it, move the camera, and save a high-resolution picture or a video. A 3D text generator and lettering render tool." />
     <meta name="description" content="Type a word and build it out of sprinkles, fur, yarn, chrome or glass. Light it, let it rain or snow, and save a picture or a video." />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="VibeType" />
+    <meta property="og:title" content="Vibe.type" />
     <meta property="og:description" content="Type a word and build it out of sprinkles, fur, yarn, chrome or glass." />
     <meta property="og:url" content="https://vibetype.vipul-saxena01.workers.dev/" />
     <meta property="og:image" content="https://vibetype.vipul-saxena01.workers.dev/share.jpg" />
@@ -17,17 +17,35 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#e6e6e4" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="icon" type="image/png" href="/icon.png" />
     <link rel="apple-touch-icon" href="/icon.png" />
     <link rel="preload" as="font" type="font/woff2" href="/src/fonts/instrument-sans-latin.woff2" crossorigin />
+    <style>
+      /* stands here and not in the stylesheet, so it is there before anything else has arrived */
+      #loading { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; background: #e6e6e4; color: #111110; font: 650 28px/1 "Instrument Sans", "Helvetica Neue", Arial, sans-serif; letter-spacing: -0.03em; transition: opacity 280ms, visibility 280ms; }
+      /* the one sign of work: a marker gliding along a line. Only a transform moves, so it never stutters */
+      .glide { position: relative; display: block; width: 120px; height: 3px; margin-top: 20px; overflow: hidden; background: linear-gradient(currentColor, currentColor) 0 50% / 100% 1px no-repeat; opacity: 0.99; }
+      .glide::after { content: ""; position: absolute; left: 0; top: 0; width: 24px; height: 3px; background: #ff5c1a; animation: glide 900ms ease-in-out infinite alternate; }
+      @keyframes glide { to { transform: translateX(var(--way, 96px)); } }
+      #loading p { height: 20px; margin: 16px 0 0; font-size: 14px; line-height: 20px; font-weight: 500; letter-spacing: 0; opacity: 0; animation: late 200ms 15s forwards; }
+      #loading.on p { visibility: hidden; }
+      @keyframes late { to { opacity: 1; } }
+      html[data-open] #loading { opacity: 0; visibility: hidden; pointer-events: none; }
+      @media (prefers-color-scheme: dark) { #loading { background: #0a0a0a; color: #f5f5f3; } }
+      @media (prefers-reduced-motion: reduce) { .glide::after { animation: none; } #loading { transition: none; } }
+    </style>
   </head>
   <body>
+    <div id="loading" role="progressbar" aria-label="Loading Vibe.type" aria-valuemin="0" aria-valuemax="100">Vibe.type<i class="glide"></i><p>This is taking long. Check the connection, then reload.</p></div>
     <main id="view">
       <canvas id="stage" role="img" tabindex="0" aria-label="3D text preview. Drag to turn the camera, with two fingers or Shift to move it, pinch or scroll to zoom. Arrow keys, plus and minus do the same. Tap a letter to edit it."></canvas>
       <canvas id="was" aria-hidden="true" width="1" height="1"></canvas>
+      <div id="making" aria-hidden="true"></div>
       <div id="crop" aria-hidden="true"></div>
       <div id="mark" hidden></div>
       <div id="status" data-is="busy"><span id="said" role="status">Setting the type</span><span id="wrong" role="alert"></span><button id="fix" type="button" hidden></button><button id="dismiss" type="button" aria-label="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button></div>
+      <div id="side">
       <div id="rail" role="group" aria-label="Camera">
         <button id="turn" type="button" aria-label="Turn" title="Turn: drag to go around the letters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12c0-2.2 3.6-4 8-4s8 1.8 8 4-3.6 4-8 4M12 16l3-3M12 16l3 3"/></svg></button>
         <button id="move" type="button" aria-label="Move" title="Move: drag to shift the picture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16M9.5 6.500 12 4l2.500 2.500M9.500 17.500 12 20l2.500-2.500M6.500 9.500 4 12l2.500 2.500M17.500 9.500 20 12l-2.500 2.500"/></svg></button>
@@ -35,13 +53,11 @@
         <button id="play" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="pause" d="M9 6v12M15 6v12"/><path class="go" d="M8 5.500v13l11-6.500z"/></svg></button>
         <button id="front" type="button" aria-label="Reset camera" title="Reset the camera" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12a7 7 0 1 0 2.300-5.200M5 4.500V8h3.500"/></svg></button>
       </div>
+      <div id="zoom" role="group" aria-label="Zoom"><button id="further" type="button" aria-label="Zoom out" title="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button><output id="zoomed">1.0×</output><button id="closer" type="button" aria-label="Zoom in" title="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button></div>
+      </div>
       <div id="dock">
-        <div id="moves" class="grid" style="--n: 3" role="group" aria-label="Camera move" hidden>
-          <button type="button" data-move="hand">By hand</button><button type="button" data-move="orbit">Orbit</button><button type="button" data-move="push">Push in</button>
-        </div>
         <div id="modes" class="grid" style="--n: 2" role="group" aria-label="What to take"><button id="photo" type="button" aria-pressed="true">Photo</button><button id="video" type="button" aria-pressed="false">Video</button></div>
         <button id="shutter" type="button" aria-label="Take picture"></button>
-        <div id="zoom" role="group" aria-label="Zoom"><button id="further" type="button" aria-label="Zoom out">−</button><output id="zoomed">1.0×</output><button id="closer" type="button" aria-label="Zoom in">+</button></div>
       </div>
     </main>
     <dialog id="result" aria-label="Finished">

@@ -22,14 +22,14 @@ const opener = (mine) => async (hash, options = {}, query = "") => {
   page.on("console", (m) => m.type() === "error" && trouble.push(m.text()));
   page.on("request", (r) => !r.url().startsWith(url) && !/^(blob|data):/.test(r.url()) && trouble.push(`outside request: ${r.url()}`));
   await page.addInitScript(() => {
-    // count draws, to know when the studio rests; a small texture limit keeps the export quick
+    // count draws, to know when the studio rests; a small texture limit keeps the export quick (Unity keeps the letters in textures, and needs the real one)
     window.draws = 0;
     for (const f of ["drawElements", "drawArrays"]) { const was = WebGL2RenderingContext.prototype[f]; WebGL2RenderingContext.prototype[f] = function (...a) { window.draws++; return was.apply(this, a); }; }
     const get = WebGL2RenderingContext.prototype.getParameter;
-    WebGL2RenderingContext.prototype.getParameter = function (k) { return k === this.MAX_TEXTURE_SIZE ? 512 : get.call(this, k); };
+    WebGL2RenderingContext.prototype.getParameter = function (k) { return k === this.MAX_TEXTURE_SIZE && !location.pathname.includes("/unity/") ? 512 : get.call(this, k); };
   });
   await page.goto(`${url}${query}${hash}`);
-  await page.waitForSelector('html[data-ready="1"]', { state: "attached" });
+  await page.waitForSelector('html[data-ready="1"][data-open="1"]', { state: "attached" });
   return { page, trouble };
 }
 const find = (page, name) => page.evaluateHandle((n) => [...document.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === n), name);
@@ -113,18 +113,23 @@ const tests = {
   },
   async "puts a mix together"(open) {
     const { page } = await open(scene({ text: "ll" }));
-    await press(page, "Mixed"); await press(page, "Glass");
-    assert.deepEqual([await down(page, "Mixed"), await down(page, "Bubble"), await down(page, "Glass")], ["true", "true", "true"]);
+    assert.equal(await down(page, "One material"), "true");
+    await press(page, "Mix"); await press(page, "Glass");
+    assert.deepEqual([await down(page, "Mix"), await down(page, "Bubble"), await down(page, "Glass")], ["true", "true", "true"]);
     await press(page, "Bubble");
     assert.equal(await down(page, "Bubble"), "false");
-    await press(page, "Mixed");
-    assert.equal(await down(page, "Mixed"), "false");
+    await press(page, "One material");
+    assert.equal(await down(page, "Mix"), "false");
   },
   async "turns the light with the keyboard"(open) {
     const { page } = await open(scene({ lightAngle: 0 }));
     await page.focus('[aria-label="Light from"]');
     await page.keyboard.press("ArrowRight");
     assert.equal(await page.getAttribute('[aria-label="Light from"]', "aria-valuetext"), "1° right");
+    for (const [key, says] of [["End", "Behind"], ["ArrowRight", "179° left"], ["Home", "Behind"], ["ArrowLeft", "179° right"]]) {
+      await page.keyboard.press(key);
+      assert.equal(await page.getAttribute('[aria-label="Light from"]', "aria-valuetext"), says, "it goes all the way round");
+    }
   },
   async "moves in the wind, and rests when paused"(open) {
     const { page, trouble } = await open(scene({ wind: 0.5 }));
@@ -172,22 +177,22 @@ const tests = {
   },
   async "is felt on a phone"(open) {
     const { page, trouble } = await open(scene({}), { viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true });
+    await page.tap('button:text-is("Clear") >> nth=0'); // the family it is in
     await page.evaluate(() => { window.felt = []; navigator.vibrate = (p) => { window.felt.push(p); return true; }; });
-    await page.tap('[aria-label="Glass"]');
+    await page.tap('.tile:has-text("Glass")');
     assert.equal(await page.evaluate(() => window.felt.length), 1, "a key is felt once");
     await page.evaluate(() => { const i = document.querySelector(".dial:not([hidden]) input"); for (const v of [0.4, 0.41, 0.42]) { i.value = v; i.dispatchEvent(new Event("input")); } });
     assert.equal(await page.evaluate(() => window.felt.length), 1, "a scale is felt at its marks, not in between");
     assert.deepEqual(trouble, []);
   },
-  async "films a move and hands over a video"(open) {
+  async "films by hand and hands over a video"(open) {
     const { page, trouble } = await open(scene({ ratio: "1:1" }), { viewport: { width: 700, height: 420 } });
-    await press(page, "Video"); await press(page, "Push in"); await press(page, "Record");
+    await press(page, "Video"); await press(page, "Record");
     await page.waitForTimeout(500);
     const file = page.waitForEvent("download");
     await press(page, "Stop recording");
     assert.equal((await file).suggestedFilename(), "vibetype-l.mp4");
     await page.waitForFunction(() => document.querySelector("#result video").duration > 0.1);
-    assert.equal((await page.textContent("#zoomed")), "1.0×", "the camera goes back to where the move began");
     assert.deepEqual(trouble, []);
   },
   async "lets the weather reach the letters, and only draws while it moves"(open) {
@@ -204,14 +209,108 @@ const tests = {
     assert.ok(await rests(page));
     assert.deepEqual(trouble, []);
   },
+  async "opens with its own loading screen, and leaves it"(open) {
+    const { page, trouble } = await open(scene({}));
+    await page.waitForFunction(() => document.documentElement.dataset.open === "1" && !document.querySelector("#loading"));
+    assert.equal(await page.textContent("h1"), "Vibe.type");
+    assert.deepEqual(trouble, []);
+  },
+  async "has weather of every kind, and stops at a flash"(open) {
+    const { page, trouble } = await open(scene({}));
+    for (const name of ["Sunny", "Fog", "Snow", "Night", "Rain"]) {
+      await press(page, name);
+      assert.equal(await down(page, name), "true");
+      await page.waitForTimeout(600);
+    }
+    await press(page, "Stop at a flash");
+    assert.equal(await page.getAttribute("#play", "aria-label"), "Play", "the flash is held");
+    assert.ok(await rests(page));
+    assert.deepEqual(trouble, []);
+  },
+  async "floats what you choose around the word, and moves it without wind"(open) {
+    const { page, trouble } = await open(scene({}));
+    const shown = (name) => page.evaluate((n) => [...document.querySelectorAll("#panel .dial")].some((d) => d.firstChild.textContent === n && !d.closest("[hidden], [inert]")), name);
+    assert.equal(await shown("Speed"), false, "nothing to set while nothing floats");
+    for (const name of ["Match", "Droplets", "Marbles", "Balloons", "Confetti", "Bubbles", "Feathers", "Pom-poms", "Yarn", "Cereal", "Sprinkles", "Ice", "Gold", "Petals"]) {
+      await press(page, `${name} around the word`);
+      assert.equal(await down(page, `${name} around the word`), "true");
+      await page.waitForTimeout(300);
+    }
+    assert.equal(await shown("Speed"), true);
+    await page.waitForSelector("#play");
+    for (const name of ["Fall", "Rise", "Circle"]) { await press(page, name); assert.equal(await down(page, name), "true"); }
+    const count = () => page.evaluate(() => window.draws), a = await count();
+    await page.waitForFunction((n) => window.draws > n + 200, a);
+    await page.evaluate(() => { const i = [...document.querySelectorAll(".dial")].find((d) => d.firstChild.textContent === "Speed").querySelector("input"); i.value = "0"; i.dispatchEvent(new Event("input")); });
+    assert.ok(await rests(page), "speed 0 holds them, and drawing stops");
+    assert.deepEqual(trouble, []);
+  },
+  async "deals new letters behind a clear table, and undo brings the old ones back"(open) {
+    const { page, trouble } = await open(scene({ text: "l" }));
+    const saved = () => page.evaluate(() => localStorage.getItem("vibetype-scene")), is = (on) => page.waitForFunction((v) => document.body.classList.contains("making") === v, on);
+    await press(page, "Generate"); await is(true);
+    // the key says so itself, and a second press while it works does nothing
+    const busy = await find(page, "Generating");
+    assert.equal(await busy.evaluate((b) => b.getAttribute("aria-busy")), "true");
+    await busy.evaluate((b) => b.click()); await busy.evaluate((b) => b.click());
+    await is(false);
+    const one = await saved();
+    assert.deepEqual([await down(page, "One material"), await down(page, "Still")], ["true", "true"], "what was chosen stays");
+    await press(page, "Generate"); await is(true); await is(false);
+    assert.notEqual(await saved(), one);
+    await press(page, "Undo"); await press(page, "Undo");
+    assert.deepEqual([await down(page, "One material"), await down(page, "Bubble")], ["true", "true"]);
+    await page.fill("textarea", "i"); await is(true); await is(false); // new words, too
+    await page.fill("textarea", "");
+    assert.equal(await (await find(page, "Generate")).evaluate((b) => b.disabled), true);
+    assert.deepEqual(trouble, []);
+  },
+  async "lets the letters float, and rests when they stand still"(open) {
+    const { page, trouble } = await open(scene({}));
+    const dial = () => page.evaluate(() => [...document.querySelectorAll("#panel .dial")].some((d) => d.firstChild.textContent === "Float intensity" && !d.hidden && !d.inert));
+    assert.equal(await dial(), false);
+    await press(page, "Floating");
+    assert.equal(await dial(), true);
+    const count = () => page.evaluate(() => window.draws), a = await count();
+    await page.waitForFunction((n) => window.draws > n + 60, a);
+    await press(page, "Pause");
+    assert.ok(await rests(page));
+    await press(page, "Still");
+    assert.ok(await rests(page));
+    assert.deepEqual(trouble, []);
+  },
+  async "gathers the pieces where you want them"(open) {
+    const { page, trouble } = await open(scene({ floating: 0.3 }));
+    assert.equal(await down(page, "Everywhere"), "true");
+    await press(page, "Above"); await press(page, "Left");
+    assert.deepEqual([await down(page, "Everywhere"), await down(page, "Above"), await down(page, "Left")], ["false", "true", "true"]);
+    await press(page, "Everywhere");
+    assert.equal(await down(page, "Above"), "false");
+    assert.deepEqual(trouble, []);
+  },
+  async "goes back to the colour a background looks best in"(open) {
+    const { page } = await open(scene({}));
+    const usual = () => page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Use default").hidden);
+    assert.equal(await usual(), true);
+    await press(page, "Black");
+    assert.equal(await usual(), false);
+    await press(page, "Use default");
+    assert.deepEqual([await down(page, "Pink"), await usual()], ["true", true]);
+  },
   async "builds every set without errors"(open) {
     const { page, trouble } = await open(scene({}));
-    for (const name of ["Padded", "Sky", "Frosted", "Silk", "Water", "Meadow", "Wall"]) {
+    for (const name of ["Sky", "Water", "Meadow", "Plain", "Wall"]) {
       await press(page, name);
       assert.equal(await down(page, name), "true");
       await page.waitForTimeout(700);
     }
     assert.deepEqual(trouble, []);
+  },
+  async "stays sharp while things float, however slow the device"(open) {
+    const { page } = await open(scene({ hover: 0.5, wind: 0.4 }));
+    await page.waitForTimeout(6000);
+    const share = await page.evaluate(() => { const c = document.querySelector("#stage"); return c.width / c.clientWidth; });
+    assert.ok(share >= 0.79, `${share} pixels for each point`);
   },
   async "fills the window, without a frame"(open) {
     const { page } = await open(scene({}));
@@ -222,6 +321,40 @@ const tests = {
     const [x, y, , h] = await box();
     assert.deepEqual([x, y], [0, 0]);
     assert.ok(h >= await page.evaluate(() => document.querySelector("#panel").getBoundingClientRect().top), "no gap above the panel");
+  },
+  async "shows thirds to compose by, and the picture through them"(open) {
+    const { page } = await open(scene({}));
+    await press(page, "Grid");
+    const [over, lines] = await page.evaluate(() => { const c = document.querySelector("#crop"); return [getComputedStyle(c).backgroundColor, getComputedStyle(c, "::before").backgroundImage]; });
+    assert.equal(over, "rgba(0, 0, 0, 0)");
+    assert.match(lines, /gradient/);
+  },
+  async "offers the way back when Unity is missing, and hides its switch"(open) {
+    const { page } = await open(scene({ text: "safe" }));
+    await page.route("**/Build/**", (r) => r.fulfill({ status: 404, body: "" }));
+    await page.reload();
+    await page.waitForSelector('html[data-ready="1"]', { state: "attached" });
+    assert.equal(await page.evaluate(() => [...document.querySelectorAll("button")].some((b) => b.textContent === "Unity" && b.offsetParent)), false, "no switch without a second engine");
+    await page.goto(`${url}unity/page/index.html${scene({ text: "safe" })}`);
+    await page.waitForSelector("#fix:not([hidden])");
+    assert.match(await page.textContent("#wrong"), /Your scene is safe/);
+    await page.click("#fix");
+    await page.waitForSelector('html[data-ready="1"]', { state: "attached" });
+    assert.equal(await page.inputValue("textarea"), "safe", "the words come back along");
+  },
+  async "draws the same scene with Unity, and comes back"(open) {
+    if (!existsSync("dist/unity/page/Build/VibeType.loader.js")) return; // only where Unity was built
+    const { page, trouble } = await open(scene({ text: "u" }));
+    await page.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => b.textContent === "Unity"));
+    await press(page, "Unity");
+    await page.waitForURL(/unity\/page/);
+    await page.waitForSelector('html[data-ready="1"][data-open="1"]', { state: "attached" });
+    assert.equal(await page.inputValue("textarea"), "u");
+    await press(page, "Three.js");
+    await page.waitForURL((u) => !u.pathname.includes("/unity/"));
+    await page.waitForSelector('html[data-ready="1"]', { state: "attached" });
+    assert.equal(await page.inputValue("textarea"), "u");
+    assert.deepEqual(trouble, []);
   },
   async "fits a small phone, in the dark"(open) {
     const { page } = await open(scene({}), { viewport: { width: 320, height: 640 }, colorScheme: "dark" });

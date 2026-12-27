@@ -14,6 +14,18 @@ export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial
 export const btn = (label: string, onclick: () => void, className = "") => el("button", { type: "button", textContent: label, onclick, className });
 
 
+/** The printed scale around an instrument, with a longer mark every so often. */
+function ring(marks: number, long = 1) {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  s.setAttribute("viewBox", "-64 -64 128 128"); s.setAttribute("aria-hidden", "true"); s.setAttribute("class", "ring");
+  p.setAttribute("d", Array.from({ length: marks }, (_, i) => {
+    const a = (i / marks) * Math.PI * 2, x = Math.sin(a), y = -Math.cos(a), r = i % long ? 58 : 54;
+    return `M${(x * r).toFixed(2)} ${(y * r).toFixed(2)}L${(x * 63).toFixed(2)} ${(y * 63).toFixed(2)}`;
+  }).join(""));
+  s.append(p);
+  return s;
+}
+
 type Num = { [K in keyof Scene]: Scene[K] extends number ? K : never }[keyof Scene];
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 
@@ -21,8 +33,8 @@ const percent = (v: number) => `${Math.round(v * 100)}%`;
 export const grid = (columns: number, ...kids: Node[]) => { const g = el("div", { className: "grid" }, kids); g.style.setProperty("--n", String(columns)); return g; };
 export const row = (...kids: Node[]) => el("div", { className: "row" }, kids);
 /** A named group. `state` sits on the same line as the name. */
-export function group(title: string, kids: (Node | string)[], state: Node[] = []) {
-  const name = el("h2", { textContent: title });
+export function group(title: string, kids: (Node | string)[], state: Node[] = [], level: 2 | 3 = 2) {
+  const name = el(`h${level}`, { textContent: title });
   return el("section", {}, [state.length ? el("div", { className: "head" }, [name, ...state]) : name, ...kids]);
 }
 
@@ -47,7 +59,7 @@ export class Controls {
     return g;
   }
 
-  choice<T extends string>(names: Record<T, string>, key: "layout" | "light" | "look" | "weather", columns: number) {
+  choice<T extends string>(names: Record<T, string>, key: "layout" | "light" | "look" | "weather" | "aroundMotion", columns: number) {
     return this.row(columns, (Object.keys(names) as T[]).map((id) => [btn(names[id], () => this.set({ [key]: id } as Partial<Scene>)), () => (this.get()[key] as string) === id]));
   }
 
@@ -63,29 +75,36 @@ export class Controls {
     return el("label", { className: "dial" }, [label, i, out]);
   }
 
-  /** Turn it to where the light should come from. A range input inside carries the keyboard and screen readers. */
+  /**
+   * Turn it to where the light should come from, all the way round: the top is in front of the letters, the bottom behind
+   * them. A range input inside carries the keyboard and screen readers.
+   */
   knob(out: HTMLElement) {
-    const LIMIT = 80, cap = el("span", { className: "cap" });
-    const i = el("input", { type: "range", min: String(-LIMIT), max: String(LIMIT), step: "1" });
+    const cap = el("span", { className: "cap" }), i = el("input", { type: "range", min: "-180", max: "180", step: "1" });
     i.setAttribute("aria-label", "Light from");
-    const dots = Array.from({ length: 9 }, (_, k) => { const d = el("i"); d.style.setProperty("--at", `${(k - 4) * 20}deg`); return d; });
-    const k = el("div", { className: "turn knob" }, [...dots, cap, i]);
-    const felt = notches(8);
-    const turn = (deg: number) => { felt(Math.max(-LIMIT, Math.min(LIMIT, deg)) / 20 + 4); void this.set({ lightAngle: -Math.max(-LIMIT, Math.min(LIMIT, Math.round(deg))) }); }; // on screen, right is positive
+    const k = el("div", { className: "turn knob" }, [ring(36, 9), cap, i]), felt = notches(Infinity);
+    let shown = 0; // counts on past half a turn, so the cap never spins back
+    const turn = (deg: number) => { felt((deg + 180) / 10 + 1); this.set({ lightAngle: -Math.round(deg) || 0 }); }; // on screen, right is positive
     i.oninput = () => turn(Number(i.value));
+    i.onkeydown = (e) => { // a circle has no end
+      const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key], at = Number(i.value);
+      if (by && Math.abs(at + by) > 180) { e.preventDefault(); turn(-by * 179); }
+    };
     const follow = (e: PointerEvent) => {
       const r = k.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = r.top + r.height / 2 - e.clientY;
-      if (Math.hypot(x, y) > 6) turn(Math.atan2(x, y) * 180 / Math.PI);
+      if (Math.hypot(x, y) < 6) return;
+      const deg = Math.atan2(x, y) * 180 / Math.PI, quarter = Math.round(deg / 90) * 90;
+      turn(Math.abs(deg - quarter) < 4 ? quarter : deg); // front, side and back are easy to hit
     };
     k.onpointerdown = (e) => { e.preventDefault(); i.focus({ focusVisible: false } as FocusOptions); k.setPointerCapture(e.pointerId); follow(e); };
     k.onpointermove = (e) => { if (k.hasPointerCapture(e.pointerId)) follow(e); };
     this.follow(() => {
-      const deg = -this.get().lightAngle;
+      const deg = -this.get().lightAngle, far = Math.abs(Math.round(deg));
       i.value = String(deg);
-      out.textContent = Math.round(deg) ? `${Math.abs(Math.round(deg))}° ${deg < 0 ? "left" : "right"}` : "Front";
+      out.textContent = !far ? "Front" : far === 180 ? "Behind" : `${far}° ${deg < 0 ? "left" : "right"}`;
       i.setAttribute("aria-valuetext", out.textContent);
-      k.style.setProperty("--turn", `${deg}deg`);
-      dots.forEach((d, n) => d.classList.toggle("on", n === Math.round(deg / 20) + 4));
+      shown += ((((deg - shown + 180) % 360) + 360) % 360) - 180;
+      k.style.setProperty("--turn", `${shown}deg`);
     });
     return k;
   }
@@ -95,10 +114,10 @@ export class Controls {
    * the gusts as they pass. Two range inputs inside carry the keyboard and screen readers.
    */
   dish(out: HTMLElement) {
-    const REACH = 44, puck = el("span", { className: "puck" }), canvas = el("canvas", { width: 232, height: 232 }), g = canvas.getContext("2d")!;
+    const REACH = 42, puck = el("span", { className: "puck" }), canvas = el("canvas", { width: 256, height: 256 }), g = canvas.getContext("2d")!;
     const range = (name: string, min: number, max: number, step: number) => { const i = el("input", { type: "range", min: String(min), max: String(max), step: String(step) }); i.setAttribute("aria-label", name); return i; };
     const force = range("Wind strength", 0, 100, 5), way = range("Wind direction", -180, 180, 15);
-    const pad = el("div", { className: "turn" }, [canvas, puck, force, way]);
+    const pad = el("div", { className: "turn" }, [ring(8), canvas, puck, force, way]);
     force.oninput = () => this.set({ wind: Number(force.value) / 100 });
     way.oninput = () => this.set({ windAngle: Number(way.value) });
     const felt = notches(6);
@@ -113,7 +132,7 @@ export class Controls {
 
     const p = new THREE.Vector3(), N = 6;
     const draw = () => {
-      g.clearRect(0, 0, 232, 232);
+      g.clearRect(0, 0, 256, 256);
       g.fillStyle = getComputedStyle(pad).color;
       const w = AIR.uWind.value;
       for (let a = -N; a <= N; a++) for (let b = -N; b <= N; b++) {
@@ -122,7 +141,7 @@ export class Controls {
         const gust = gustAt(p.set(a * 0.22, b * 0.22, 0));
         g.globalAlpha = Math.min(1, 0.28 + gust * 0.75);
         g.beginPath();
-        g.arc(116 + a * 17.4 + w.x * gust * 9, 116 - b * 17.4 - w.y * gust * 9, 2.3 + gust * 3.6, 0, 7);
+        g.arc(128 + a * 14.6 + w.x * gust * 7, 128 - b * 14.6 - w.y * gust * 7, 2.3 + gust * 3, 0, 7);
         g.fill();
       }
     };
@@ -131,7 +150,7 @@ export class Controls {
       const S = this.get(), a = S.windAngle * Math.PI / 180, name = NAMES[(Math.round(S.windAngle / 45) + 8) % 8];
       force.value = String(Math.round(S.wind * 100)); way.value = String(S.windAngle);
       force.setAttribute("aria-valuetext", S.wind ? percent(S.wind) : "Still"); way.setAttribute("aria-valuetext", name);
-      out.textContent = S.wind ? percent(S.wind) : "Still";
+      out.textContent = S.wind ? `${percent(S.wind)} ${name}` : "Still";
       puck.style.setProperty("--x", `${Math.cos(a) * S.wind * REACH}px`);
       puck.style.setProperty("--y", `${-Math.sin(a) * S.wind * REACH}px`);
       draw();
@@ -147,6 +166,6 @@ export class Controls {
   /** An instrument with its name and reading under it. */
   gauge(name: string, make: (out: HTMLElement) => HTMLElement) {
     const out = el("output");
-    return el("div", { className: "gauge" }, [make(out), el("div", {}, [name, out])]);
+    return el("div", { className: "gauge" }, [make(out), el("b", { textContent: name }), out]);
   }
 }

@@ -265,6 +265,37 @@ export function inflatedGeometry(char: string, font: Font, opt: InflateOptions):
   return harvest(mc, half);
 }
 
+/** What a cut or moulded letter looks like from the side, in em. `lump` pushes its surface in and out. */
+export type Slab = { grow: number; thick: number; round: number; /** width of a bevel cut along the edge */ bevel?: number; res: number; lump?: (x: number, y: number, z: number) => number };
+/**
+ * A letter with a flat face and rounded edges: cut from glass, moulded in clay, cast in jelly. The distance to the outline
+ * is exact, so an edge has the same radius all the way around.
+ */
+export function slabGeometry(char: string, font: Font, { grow, thick, round, bevel = 0, res, lump }: Slab): THREE.BufferGeometry | null {
+  const f = glyphField(char, font, res, 0, 0.14);
+  if (!f) return null;
+  const { half, coord } = f, { D } = swollen(f.D, res, half, grow), mc = getCubes(res), n2 = res * res;
+  // soften the ridge where two edges meet, or it shows as a line on the face
+  let soft: Float32Array = D.map((d) => Math.min(d, Math.max(round, bevel) * 1.25));
+  for (let it = 0; it < 3; it++) {
+    const b = soft.slice();
+    for (let y = 1; y < res - 1; y++) for (let x = 1; x < res - 1; x++) { const i = x + y * res; if (D[i] > Math.max(round, bevel) * 0.45) b[i] = (soft[i] * 4 + soft[i - 1] + soft[i + 1] + soft[i - res] + soft[i + res]) / 8; }
+    soft = b;
+  }
+  mc.reset();
+  for (let iz = 0; iz < res; iz++) {
+    const z = coord(iz), up = Math.max(0, Math.abs(z) - (thick - round));
+    for (let i = 0; i < n2; i++) {
+      let v = round - Math.hypot(Math.max(0, round - soft[i]), up);
+      if (bevel) v = Math.min(v, (soft[i] + thick - Math.abs(z) - bevel) * 0.7071);
+      if (lump && Math.abs(v) < 0.05) v += lump(coord(i % res), coord(Math.floor(i / res)), z);
+      mc.field[i + iz * n2] = v;
+    }
+  }
+  mc.update();
+  return harvest(mc, half);
+}
+
 /**
  * Bubble letters: strokes swell until the holes and gaps between them close, and what is left of a hole is a crease.
  * The letter is still read by those creases, so they run exactly along the middle of each former opening.

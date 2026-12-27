@@ -8,7 +8,7 @@ import { AIR, WIND_GLSL } from "./wind";
  * Long fur as real strands: every hair is a curved, tapered ribbon that turns to face the camera.
  * Hairs are grouped into locks. A lock shares a direction and its tips draw together, a few strays ignore it.
  */
-export type StrandOptions = { /** hairs to have ready, for the densest */ count: number; length: number; width: number; clump: number; comb: number; color: string; seed: number };
+export type StrandOptions = { /** hairs to have ready, for the densest */ count: number; length: number; width: number; clump: number; comb: number; color: string; seed: number; /** how wide a lock is */ lock?: number; /** a shimmer of pale colours over it */ opal?: boolean; /** how far single hairs go their own way */ wild?: number };
 
 const CURVE = WIND_GLSL + /* glsl */ `
 attribute vec3 aRoot, aMid, aTip, aNormal;
@@ -16,7 +16,7 @@ attribute vec2 aRnd;
 uniform float uWidth, uGrow;
 varying float vH;
 varying vec2 vRnd;
-varying vec3 vT;
+varying vec3 vT, vRoot;
 vec3 strandPos, strandDir, strandN;
 void strand() {
   float h = position.y;
@@ -44,15 +44,16 @@ void strand() {
   vec3 side = normalize(cross(strandDir, eye - strandPos) + 1e-5);
   strandPos += side * position.x * uWidth * (0.7 + 0.6 * aRnd.x) * (1.0 - 0.92 * h * h);
   strandN = normalize(aNormal + strandDir * 0.25);
-  vH = h; vRnd = aRnd;
+  vH = h; vRnd = aRnd; vRoot = aRoot;
 }
 `;
 
 const FRAG = /* glsl */ `
 uniform vec3 uRoot, uBody, uTip;
+uniform float uOpal;
 varying float vH;
 varying vec2 vRnd;
-varying vec3 vT;
+varying vec3 vT, vRoot;
 `;
 
 let blade: THREE.BufferGeometry | null = null;
@@ -70,7 +71,7 @@ function ribbon() {
 }
 
 /** Points spread evenly over a surface. */
-function scatter(geo: THREE.BufferGeometry, count: number, seed: number) {
+export function scatter(geo: THREE.BufferGeometry, count: number, seed: number) {
   const P = geo.attributes.position.array, N = geo.attributes.normal.array, I = geo.index?.array, tris = (I ? I.length : P.length / 3) / 3;
   const at = (t: number, k: number) => (I ? I[t * 3 + k] : t * 3 + k) * 3;
   const cum = new Float64Array(tris);
@@ -104,7 +105,7 @@ export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions, room
     const j = Math.floor(rng(seed, i, 64) * (i + 1));
     for (let q = 0; q < 3; q++) for (const list of [pos, nor]) { const v = list[i * 3 + q]; list[i * 3 + q] = list[j * 3 + q]; list[j * 3 + q] = v; }
   }
-  const cell = 0.024, locks = Math.max(8, Math.round((area / (cell * cell)) * 1.7)), L = scatter(geo, locks, seed + 101);
+  const cell = opt.lock ?? 0.024, locks = Math.max(8, Math.round((area / (cell * cell)) * 1.7)), L = scatter(geo, locks, seed + 101);
 
   // one direction per lock: over the surface, mostly down, drifting slowly from place to place
   const dir = new Float32Array(locks * 3), long = new Float32Array(locks);
@@ -137,7 +138,7 @@ export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions, room
       }
     }
     const r1 = rng(seed, i, 81), r2 = rng(seed, i, 82), stray = r1 > 0.93, own = 0.7 + 0.45 * r2;
-    const len = length * 0.72 * long[lock] * own * (stray ? 1.15 : 1), pull = (stray ? 0.1 : 0.6) * opt.clump, wild = stray ? 0.5 : 0.26;
+    const len = length * 0.72 * long[lock] * own * (stray ? 1.15 : 1), pull = (stray ? 0.1 : 0.6) * opt.clump, wild = (stray ? 0.5 : 0.26) * (opt.wild ?? 1);
     for (let q = 0; q < 3; q++) {
       const n = nor[i * 3 + q], d = dir[lock * 3 + q] + (rng(seed, i, 83 + q) - 0.5) * wild, root = pos[i * 3 + q];
       mid[i * 3 + q] = root + (n * 0.6 + d * 0.4) * len * 0.5;
@@ -163,7 +164,7 @@ export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions, room
   const warm = hsl.h < 0.17 || hsl.h > 0.9;
   const uniforms = {
     ...AIR,
-    uWidth: { value: opt.width }, uGrow: { value: 1 },
+    uOpal: { value: opt.opal ? 1 : 0 }, uWidth: { value: opt.width }, uGrow: { value: 1 },
     uRoot: { value: shade(warm ? -0.03 : 0, 1, hsl.l * 0.26) }, uBody: { value: base }, uTip: { value: shade(warm ? 0.02 : 0, 1, hsl.l + (1 - hsl.l) * 0.18) },
   };
   const bend = (s: THREE.WebGLProgramParametersWithUniforms) => { Object.assign(s.uniforms, uniforms); s.vertexShader = CURVE + s.vertexShader.replace("#include <begin_vertex>", "strand();\nvec3 transformed = strandPos;"); };
@@ -177,6 +178,11 @@ export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions, room
 {
   vec3 c = mix(uRoot, uBody, smoothstep(0.0, 0.5, vH));
   c = mix(c, uTip, smoothstep(0.45, 1.0, vH) * 0.75);
+  if (uOpal > 0.0) {
+    // the same pale colours as in mother of pearl, drifting over the coat
+    float o = 0.78 + 0.2 * sin(vRoot.x * 7.0 + 2.0 * sin(vRoot.y * 5.0)) + 0.17 * sin(vRoot.y * 9.0 + vRoot.x * 4.0) + 0.1 * sin(vRoot.x * 23.0 - vRoot.y * 19.0) + 0.12 * vRnd.y;
+    c = mix(vec3(0.62, 0.6, 0.72), vec3(1.0), smoothstep(0.0, 0.45, vH)) * mix(vec3(1.0), 0.62 + 0.42 * cos(6.2832 * (o + vec3(0.0, 0.36, 0.62))), 0.24);
+  }
   diffuseColor.rgb = c * (0.72 + 0.34 * vRnd.x + 0.24 * vRnd.y);
 }`)
       .replace("float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;", "float faceDirection = 1.0;")
@@ -201,6 +207,7 @@ export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions, room
 #endif`);
   };
   mat.customProgramCacheKey = () => "vibe-strand";
+  mat.userData.own = uniforms;
   const hair = new THREE.Mesh(g, mat);
   hair.frustumCulled = false;
   hair.castShadow = hair.receiveShadow = true;

@@ -34,7 +34,7 @@ export const RIGS: Record<LightId, Rig> = {
 
 /** The set is in the reflections too: indoors its colour bounces onto the letters from behind and below,
  * outdoors they mirror a bright sky above a dark ground, with a clean horizon between them. */
-export function makeStudio(renderer: THREE.WebGLRenderer, id: LightId, backdrop: string, around: "room" | "ground" | "air"): THREE.Texture {
+export function makeStudio(renderer: THREE.WebGLRenderer, id: LightId, backdrop: string, around: "room" | "ground" | "air"): THREE.WebGLRenderTarget {
   const rig = RIGS[id];
   const s = new THREE.Scene();
   s.add(new THREE.Mesh(
@@ -73,7 +73,7 @@ export function makeStudio(renderer: THREE.WebGLRenderer, id: LightId, backdrop:
   const rt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: false });
   new THREE.CubeCamera(0.1, 100, rt).update(renderer, s);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const env = pmrem.fromCubemap(rt.texture).texture;
+  const env = pmrem.fromCubemap(rt.texture);
   pmrem.dispose();
   rt.dispose();
   return env;

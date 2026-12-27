@@ -2,11 +2,12 @@ import * as THREE from "three";
 import type { Font } from "three/examples/jsm/loaders/FontLoader.js";
 import { chainLetter } from "./chain";
 import { FX_LAYER, furLetter } from "./fur";
-import { bubbleGeometry, inflatedGeometry, roomFor, type InflateOptions } from "../type/inflate";
+import { bubbleGeometry, inflatedGeometry, slabGeometry, roomFor, type InflateOptions } from "../type/inflate";
 import { packedLetter, yarnLetter } from "./pack";
-import { strandLetter } from "./strands";
+import { strandLetter, type StrandOptions } from "./strands";
+import { dew, isSurface, SLABS, surfaceLetter, uneven, type SurfaceId } from "./surface";
 import { printed, type PrintId } from "./prints";
-import { furOptions, isFur, makeMaterial, TRAITS, traitsOf, type StyleId, type Traits } from "./styles";
+import { furOptions, isFur, isTuft, makeMaterial, TRAITS, traitsOf, type StyleId, type Traits, type TuftId } from "./styles";
 
 export type LetterOptions = InflateOptions & {
   shells: number; hairs: number; color: string; seed: number; pattern?: PrintId;
@@ -42,9 +43,40 @@ function solidGeometry(char: string, font: Font, opt: InflateOptions) {
   return geo;
 }
 
+function slab(char: string, font: Font, id: SurfaceId, seed: number) {
+  const { rough, ...cut } = SLABS[id]!, key = `${char}|${id}|${rough ? seed % 7 : 0}`;
+  let cache = caches.get(font);
+  if (!cache) caches.set(font, (cache = new Map()));
+  let geo = cache.get(key) ?? null;
+  if (!geo && (geo = slabGeometry(char, font, { ...cut, res: 144, lump: rough ? uneven(rough) : undefined }))) { geo.userData.cached = true; cache.set(key, geo); }
+  return geo;
+}
+
+/** How each coat is cut. Lengths in em. */
+const CUTS: Record<TuftId, Pick<StrandOptions, "length" | "width" | "clump" | "comb" | "lock" | "wild" | "opal"> & { share: number; inset: number; puff: number }> = {
+  moss: { length: 0.036, width: 0.0032, clump: 0.45, comb: 0.16, lock: 0.013, wild: 1.5, share: 1, inset: 0.002, puff: 0.9 },
+  chenille: { length: 0.05, width: 0.0042, clump: 1.15, comb: 0.3, lock: 0.0155, wild: 0.9, share: 1, inset: 0.006, puff: 0.95 },
+  opal: { length: 0.044, width: 0.0024, clump: 0.35, comb: 0.42, lock: 0.02, wild: 1.1, opal: true, share: 1, inset: 0.006, puff: 1 },
+};
+function tufted(char: string, font: Font, id: TuftId, opt: LetterOptions, foil?: THREE.BufferGeometry) {
+  const { share, inset, puff, ...cut } = CUTS[id], most = TRAITS[id]![1].max, geo = foil ?? solidGeometry(char, font, { res: 80, seam: 0, puff, inset });
+  if (!geo) return new THREE.Group();
+  const coat = strandLetter(geo, { ...cut, count: Math.round(opt.hairs * share * most), color: opt.color, seed: opt.seed }, foil ? null : roomFor(char, font));
+  if (id === "moss") coat.add(dew(geo, 46, opt.seed, 0.03));
+  const tune = coat.userData.tune as (grown: number, part: number) => void;
+  coat.userData.tune = (size: number, amount: number) => tune(size, amount / most);
+  return coat;
+}
+
 export function buildLetter(char: string, font: Font, style: StyleId, opt: LetterOptions, foil?: THREE.BufferGeometry): THREE.Object3D {
   const own = traitsOf(style, opt.traits), [size] = own;
   if (style === "chain") return chainLetter(char, font, opt.color, own);
+
+  if (isTuft(style)) return tufted(char, font, style, opt, foil);
+  if (isSurface(style)) {
+    const geo = foil ?? (SLABS[style] ? slab(char, font, style, opt.seed) : solidGeometry(char, font, { res: opt.res, seam: 0, puff: style === "knit" ? BODY : opt.puff }));
+    return geo ? surfaceLetter(style, geo, opt.color, opt.seed, TRAITS[style]?.[1].max ?? 1) : new THREE.Group();
+  }
 
   if (isFur(style)) {
     // hairs hide the skin, so a lighter mesh is enough (it is drawn once per shell)
