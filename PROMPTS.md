@@ -1,6 +1,6 @@
 # Next steps, one per session
 
-1. **Worker.** Move `inflatedGeometry`, `coatGeometry` and `packedLetter` into a Web Worker so long text never blocks typing.
+1. **Worker.** Balloons already simulate in a worker. Move `inflatedGeometry`, `coatGeometry`, `packedLetter` and `strandLetter` there too so long text never blocks typing.
 2. **More materials.** Melted wax, carved wood with grain that follows the stroke, neon tube (reuse `centreLines`), fruit slices, flowers. Follow "Adding a material" in CLAUDE.md.
 3. **Liquid splash.** A crown splash and free droplets where the pour lands, meshed as metaballs with the marching cubes already in `inflate.ts`.
 4. **Props and floor.** Optional floor with soft reflection; a bowl, plate or fabric patch under the word.

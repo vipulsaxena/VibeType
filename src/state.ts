@@ -1,6 +1,6 @@
 import { STYLE_IDS, type StyleId } from "./materials";
 
-export type Layout = "stack" | "arc" | "wave" | "scatter";
+export type Layout = "stack" | "press" | "arc" | "wave" | "scatter";
 export type LightId = "softbox" | "strips" | "gels" | "daylight";
 
 /** Everything that defines a picture. Plain JSON: it is also what a scene link carries. */
@@ -8,6 +8,7 @@ export type Scene = {
   text: string;
   mix: StyleId[]; // materials dealt out across the letters
   over: Record<number, { style?: StyleId; color?: string }>; // hand-set letters, by index
+  tint: string; // one colour for the whole word; empty keeps the material's own
   seed: number;
   puff: number;
   folds: number;
@@ -36,8 +37,8 @@ const TUNED: Partial<Record<StyleId, Recipe>> = {
   chrome: { folds: 0.15, lens: 85 }, balloon: { puff: 1.3, folds: 0.8 }, glass: { puff: 1, lens: 85 },
   crystal: { puff: 1, lens: 85, spacing: 0.02 }, yarn: { puff: 1, spacing: 0.03 }, chain: { spacing: 0.04 }, cereal: { spacing: 0.02 },
 };
-export const useMaterial = (id: StyleId): Partial<Scene> => ({ ...BASE, ...TUNED[id], mix: [id], over: {} });
-export const useMixed = (): Partial<Scene> => ({ ...BASE, folds: 0.4, mix: ["sprinkles", "fur", "balloon", "chrome", "yarn", "glass"], over: {} });
+export const useMaterial = (id: StyleId): Partial<Scene> => ({ ...BASE, ...TUNED[id], mix: [id], tint: "", over: {} });
+export const useMixed = (): Partial<Scene> => ({ ...BASE, folds: 0.4, mix: ["sprinkles", "fur", "balloon", "chrome", "yarn", "glass"], tint: "", over: {} });
 
 export const INTERACTIONS: Record<string, Pick<Scene, "drip" | "dripColor" | "floating">> = {
   "None": { drip: 0, dripColor: "#3a1a0d", floating: 0 },
@@ -48,12 +49,12 @@ export const INTERACTIONS: Record<string, Pick<Scene, "drip" | "dripColor" | "fl
   "Floating pieces": { drip: 0, dripColor: "#3a1a0d", floating: 0.75 },
 };
 export const BACKDROPS: Record<string, string> = {
-  "Pink": "#f3a7bd", "Yellow": "#ffc21f", "Sky": "#9fc4ea", "Sage": "#cfd8cf", "Stone": "#e4dfd5", "Midnight": "#12324f", "Black": "#101012",
+  "Pink": "#f3a7bd", "Yellow": "#ffc21f", "Sky": "#9fc4ea", "Sage": "#cfd8cf", "Stone": "#e4dfd5", "White": "#f7f7f7", "Midnight": "#12324f", "Black": "#101012",
 };
 export const RATIOS: Record<string, [number, number]> = { "4:5": [4, 5], "1:1": [1, 1], "9:16": [9, 16], "16:9": [16, 9] };
 
 export const DEFAULT: Scene = {
-  text: "vibe\ntype", seed: 7, layout: "stack", light: "softbox", lightAngle: 35, backdrop: BACKDROPS.Pink, ratio: "4:5",
+  text: "vibe\ntype", tint: "", seed: 7, layout: "stack", light: "softbox", lightAngle: 35, backdrop: BACKDROPS.Pink, ratio: "4:5",
   ...BASE, mix: ["sprinkles"], over: {}, ...INTERACTIONS.Chocolate,
 };
 
@@ -83,11 +84,12 @@ export function decode(h: string): Scene | null {
     if (!S.mix.length) S.mix = DEFAULT.mix;
     if (!(S.ratio in RATIOS)) S.ratio = DEFAULT.ratio;
     if (!["softbox", "strips", "gels", "daylight"].includes(S.light)) S.light = DEFAULT.light;
-    if (!["stack", "arc", "wave", "scatter"].includes(S.layout)) S.layout = DEFAULT.layout;
+    if (!["stack", "press", "arc", "wave", "scatter"].includes(S.layout)) S.layout = DEFAULT.layout;
     for (const o of Object.values(S.over)) if (o.style && !STYLE_IDS.includes(o.style)) delete o.style;
     // a link is untrusted: a huge number here would hang the page of whoever opens it
     for (const [k, [lo, hi]] of Object.entries(LIMITS) as [keyof typeof LIMITS, readonly [number, number]][]) S[k] = Math.min(hi, Math.max(lo, S[k]));
     S.text = S.text.slice(0, 80);
+    if (!isColor(S.tint)) S.tint = "";
     if (!isColor(S.backdrop)) S.backdrop = DEFAULT.backdrop;
     if (!isColor(S.dripColor)) S.dripColor = DEFAULT.dripColor;
     for (const o of Object.values(S.over)) if (o.color && !isColor(o.color)) delete o.color;

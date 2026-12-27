@@ -17,7 +17,9 @@ Read `DESIGN.md` before touching the interface: it holds the project codes, toke
 - `main.ts` stage, rebuild/reuse of letters, layouts, framing, saving
 - `ui.ts` the panel. `styles.css` tokens and layout, from `DESIGN.md`
 - `inflate.ts` glyph → distance field → membrane solve → marching cubes; also the poured liquid
-- `fur.ts` shell-textured hair. `pack.ts` cereal, sprinkles, crystals, yarn. `chain.ts` centre lines and links
+- `foil.ts` balloon simulation (pure maths, runs in `foil.worker.ts`): two sealed sheets, pressure, contact between letters, creases
+- `press.ts` heavier outlines that keep their counters, the Press block, and starting the worker
+- `strands.ts` fur as real hair strands. `fur.ts` shell-textured hair, for plush and yarn fuzz. `pack.ts` cereal, sprinkles, crystals, yarn. `chain.ts` centre lines and links
 - `materials.ts` colours and surface settings. `studio.ts` lighting rigs. `air.ts` loose pieces
 - `still.ts` progressive renderer: averages jittered samples for edges, soft shadows and lens blur
 - `brief.ts` turns the scene into an art-direction prompt. `typeface.ts` reads an uploaded font
@@ -28,6 +30,8 @@ Read `DESIGN.md` before touching the interface: it holds the project codes, toke
 3. check it on "e", "a" and "s": counters must stay open. Use `inset` to make room for anything that sticks out
 
 ## Rules
+- Quality bar: fur has single visible hairs in locks; balloons pinch at the counters, crease at the seam and press flush. Compare against that before shipping a material.
+- Geometry from `foil.ts` is indexed; the rest is triangle soup.
 - No `Math.random()` in anything visible. Use `rng(seed, i, salt)` or saved scenes and links stop matching.
 - Shared geometry carries `userData.cached` and must not be disposed.
 - Hair and refractive things go on `FX_LAYER`, or ambient occlusion draws ghost outlines over them.

@@ -4,11 +4,12 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { FontLoader, type Font } from "three/examples/jsm/loaders/FontLoader.js";
 import fredoka from "./fonts/fredoka-600.typeface.json";
 import { FX_LAYER } from "./fur";
-import { buildCoat, buildLetter, glyphWidth } from "./letters";
+import { buildCoat, buildLetter, foilCoat, glyphWidth } from "./letters";
 import { COLORS, isFur, type StyleId } from "./materials";
 import { decode, DEFAULT, RATIOS, encode, rng, type LightId, type Scene } from "./state";
 import { floaters } from "./air";
 import { brief } from "./brief";
+import { inflate, lockUp, outlines, pillowGeometry } from "./press";
 import { Still } from "./still";
 import { makeStudio, RIGS } from "./studio";
 import { buildPanel, LIGHTS, STYLE_NAMES } from "./ui";
@@ -85,7 +86,7 @@ function resolved(i: number): { char: string; style: StyleId; color: string } {
   const deck = S.mix.map((id, k) => ({ id, r: rng(S.seed, k, 11 + round) })).sort((a, b) => a.r - b.r);
   const style = S.over[i]?.style ?? deck[i % n].id;
   const pal = COLORS[style];
-  return { char: letters()[i], style, color: S.over[i]?.color ?? pal[(Math.floor(rng(S.seed, 0, 3) * pal.length) + i) % pal.length] };
+  return { char: letters()[i], style, color: S.over[i]?.color ?? (S.tint || pal[(Math.floor(rng(S.seed, 0, 3) * pal.length) + i) % pal.length]) };
 }
 
 function clearGroup(g: THREE.Object3D) {
@@ -101,14 +102,70 @@ function clearGroup(g: THREE.Object3D) {
 
 const packed = (s: StyleId) => s === "cereal" || s === "sprinkles" || s === "crystal" || s === "yarn";
 
+/** Simulated letters. Single balloons are kept by shape, a pressed block as one set. */
+type Foil = { geo: THREE.BufferGeometry; x: number; y: number; scale: number };
+const singles = new Map<string, Foil>();
+let block: { id: string; set: Foil[] } = { id: "", set: [] };
+const GROW = 0.05;
+const middle = (c: string) => { const ys = font.generateShapes(c, 1).flatMap((s) => s.getPoints(6).map((p) => p.y)); return (Math.min(...ys) + Math.max(...ys)) / 2 - 0.3; };
+
+/** Work out every letter that has to be inflated. False when a newer edit has taken over. */
+async function inflateAll(mine: number): Promise<boolean> {
+  const all = letters().map((_, i) => resolved(i));
+  const base = `${fontId}|${S.puff}|${S.folds}`;
+  if (S.layout === "press") {
+    // hair needs room, so furry letters are pressed as slimmer bodies
+    const slim = (s: StyleId) => (s === "fur" ? -Math.min(0.045, S.furLength * 0.3) : packed(s) ? -0.02 : s === "plush" ? -0.01 : 0.09);
+    const id = [base, S.text, S.spacing, S.seed, ...all.map((l) => slim(l.style))].join("|");
+    if (block.id === id) return true;
+    status.textContent = "Pressing the letters together";
+    let i = 0;
+    const rows = lines().map((row) => {
+      let gap = 0;
+      return row.flatMap((c) => {
+        if (!c.trim()) { gap += 0.22; return []; }
+        if (!has(c)) return [];
+        const one = { loops: outlines(c, font, slim(all[i++].style)), rise: middle(c), gap };
+        gap = 0;
+        return [one];
+      });
+    });
+    const set = lockUp(rows, S.spacing);
+    if (!set.length) return true;
+    const out = await inflate({ letters: set.map((p) => p.loops), puff: S.puff, crease: S.folds, seed: S.seed });
+    if (!out || mine !== job) return false;
+    block.set.forEach((f) => f.geo.dispose());
+    block = { id, set: set.map((p, k) => ({ geo: pillowGeometry(out[k], p.x, p.y), x: p.x, y: p.y, scale: p.scale })) };
+    return true;
+  }
+  const need = [...new Set(all.filter((l) => l.style === "balloon").map((l) => l.char))].filter((c) => !singles.has(`${c}|${base}`));
+  for (const [k, c] of need.entries()) {
+    status.textContent = `Inflating ${k + 1} of ${need.length}`;
+    const out = await inflate({ letters: [outlines(c, font, GROW)], puff: S.puff, crease: S.folds, seed: 1 });
+    if (!out || mine !== job) return false;
+    singles.set(`${c}|${base}`, { geo: pillowGeometry(out[0], 0, 0), x: 0, y: 0, scale: 1 });
+  }
+  return true;
+}
+/** Drop simulated shapes nothing on stage uses any more. */
+function tidy() {
+  const used = new Set<THREE.BufferGeometry>();
+  word.traverse((o) => { if ((o as THREE.Mesh).isMesh) used.add((o as THREE.Mesh).geometry); });
+  if (singles.size > 60) for (const [k, f] of singles) if (!used.has(f.geo)) { f.geo.dispose(); singles.delete(k); }
+}
+
 let job = 0;
 /** Letters are kept and reused while only their position changes. */
 const kept = new Map<string, THREE.Object3D>();
 async function rebuild() {
   const mine = ++job;
+  if (!(await inflateAll(mine)) || mine !== job) return;
+  const pressed = S.layout === "press";
   const rows = lines(), total = letters().length;
   const hairy = Array.from({ length: total }, (_, i) => resolved(i)).filter((l) => isFur(l.style)).length;
   const shells = Math.round(Math.max(28, Math.min(72, 300 / Math.max(1, hairy))));
+  const furry = Array.from({ length: total }, (_, i) => resolved(i)).filter((l) => l.style === "fur").length;
+  const hairs = Math.round(Math.min(phone ? 26000 : 90000, (phone ? 100000 : 480000) / Math.max(1, furry)));
   const fresh = new Map<string, THREE.Object3D>();
   const placed: { obj: THREE.Object3D; row: number; w: number; gap: number }[] = [];
   let i = 0;
@@ -119,23 +176,26 @@ async function rebuild() {
       if (!has(c)) continue;
       const { style, color } = resolved(i);
       const fur = isFur(style);
-      const id = [i, c, style, color, S.puff, S.drip, S.drip ? S.dripColor : "", packed(style) ? S.seed : 0, fur ? `${shells},${S.furLength},${S.furDensity},${S.furClump},${S.furComb}` : S.folds, fontId].join("|");
+      const foil = pressed ? block.set[i] : style === "balloon" ? singles.get(`${c}|${fontId}|${S.puff}|${S.folds}`) : undefined;
+      const id = [pressed ? block.id : "", i, c, style, color, S.puff, S.drip, S.drip ? S.dripColor : "", packed(style) ? S.seed : 0, fur ? `${shells},${hairs},${S.seed},${S.furLength},${S.furDensity},${S.furClump},${S.furComb}` : S.folds, fontId].join("|");
       let obj = kept.get(id);
       if (!obj) {
         status.textContent = `Building letter ${i + 1} of ${total}`;
         if (!manual) await new Promise((ok) => setTimeout(ok)); // keep typing smooth
         if (mine !== job) { for (const [k, o] of fresh) if (!kept.has(k)) clearGroup(o); return; }
-        obj = buildLetter(c, font, style, { ...S, res: 144, seam: S.folds, shells, color, seed: S.seed + i });
+        obj = buildLetter(c, font, style, { ...S, res: 144, seam: S.folds, shells, hairs, color, seed: S.seed + i }, foil?.geo);
         const bare = obj;
-        const ys = font.generateShapes(c, 1).flatMap((s) => s.getPoints(6).map((p) => p.y));
-        obj.userData.rise = (Math.min(...ys) + Math.max(...ys)) / 2 - 0.3; // back onto a shared baseline
+        obj.userData.rise = middle(c); // back onto a shared baseline
         obj.userData.width = glyphWidth(bare, style === "fur" ? S.furLength * 0.9 : fur ? 0.04 : 0);
         if (S.drip) {
-          const coat = buildCoat(c, font, style, S.puff, S.drip, S.dripColor, S.seed + i, S.furLength);
+          const onFoil = foil && !(["fur", "plush", "yarn", "chain"] as StyleId[]).includes(style);
+          const coat = onFoil ? foilCoat(foil.geo, S.drip, S.dripColor, S.seed + i, packed(style) ? 0.012 : 0.002) : pressed && isFur(style) ? foilCoat(foil!.geo, S.drip, S.dripColor, S.seed + i, S.furLength * 0.5) : buildCoat(c, font, style, S.puff, S.drip, S.dripColor, S.seed + i, S.furLength);
           if (coat) { const g = new THREE.Group(); g.userData = bare.userData; g.add(bare, coat); obj = g; }
         }
       }
       obj.userData.index = i;
+      // yarn and chain are not simulated: they only take the size the block gives them
+      obj.scale.setScalar(pressed && (style === "yarn" || style === "chain") ? foil!.scale : 1);
       fresh.set(id, obj);
       placed.push({ obj, row: r, w: obj.userData.width, gap });
       gap = 0; i++;
@@ -144,7 +204,9 @@ async function rebuild() {
   for (const [k, o] of kept) if (!fresh.has(k)) { word.remove(o); clearGroup(o); }
   kept.clear();
   fresh.forEach((o, k) => { kept.set(k, o); word.add(o); });
-  place(placed, rows.length);
+  if (pressed) placed.forEach((p, k) => { p.obj.position.set(block.set[k].x, block.set[k].y, 0); p.obj.rotation.set(0, 0, 0); });
+  else place(placed, rows.length);
+  tidy();
   const missing = [...new Set(rows.flat().filter((c) => c.trim() && !has(c)))];
   status.textContent = missing.length ? `This font has no ${missing.join(" ")}. Add one that does with “Use my font”.` : "";
   frame();

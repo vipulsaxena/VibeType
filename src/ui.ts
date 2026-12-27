@@ -5,7 +5,7 @@ export const STYLE_NAMES: Record<StyleId, string> = {
   fur: "Fur", plush: "Plush", balloon: "Balloon", chrome: "Chrome", glass: "Glass", pearl: "Pearl", chain: "Chain",
   cereal: "Cereal", yarn: "Yarn", sprinkles: "Sprinkles", crystal: "Ice crystal",
 };
-const LAYOUTS: Record<Layout, string> = { stack: "Stack", arc: "Arc", wave: "Wave", scatter: "Scatter" };
+const LAYOUTS: Record<Layout, string> = { stack: "Stack", press: "Press", arc: "Arc", wave: "Wave", scatter: "Scatter" };
 export const LIGHTS: Record<LightId, string> = { softbox: "Studio", strips: "Dramatic", gels: "Neon", daylight: "Sunlit" };
 
 export type Hooks = {
@@ -45,8 +45,8 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
     syncs.push(() => { i.value = String(h.get()[key]); out.textContent = h.get()[key].toFixed(step < 1 ? 2 : 0).replace("-", "−"); });
     return el("label", { className: "dial" }, [label, i, out]);
   };
-  const choice = <T extends string>(names: Record<T, string>, key: "layout" | "light") =>
-    seg(...(Object.keys(names) as T[]).map((id) => press(btn(names[id], () => h.set({ [key]: id } as Partial<Scene>)), () => (h.get()[key] as string) === id)));
+  const choice = <T extends string>(names: Record<T, string>, key: "layout" | "light", group = seg) =>
+    group(...(Object.keys(names) as T[]).map((id) => press(btn(names[id], () => h.set({ [key]: id } as Partial<Scene>)), () => (h.get()[key] as string) === id)));
 
   root.append(el("h1", { textContent: "VibeType" }));
 
@@ -72,17 +72,19 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
   mats.append(mixed);
   const color = el("input", { type: "color", className: "swatch" });
   color.setAttribute("aria-label", "Letter colour");
-  color.oninput = () => patchLetter({ color: color.value });
+  color.oninput = () => (h.selected() === null ? h.set({ tint: color.value }) : patchLetter({ color: color.value }));
   const editing = el("span");
-  const bar = row(editing, color, btn("Whole word", () => h.select(null)));
+  const bar = row(editing, btn("Whole word", () => h.select(null)));
   const hint = el("p", { className: "hint", textContent: "Tap a letter in the picture to change only that one." });
   syncs.push(() => {
     const i = h.selected();
     bar.style.display = i === null ? "none" : "";
     hint.style.display = i === null ? "" : "none";
     mixed.style.display = i === null ? "" : "none";
-    if (i !== null) { const l = h.resolved(i); editing.textContent = `Editing “${l.char}”`; color.value = l.color; }
+    if (h.count()) color.value = h.resolved(i ?? 0).color;
+    if (i !== null) { const l = h.resolved(i); editing.textContent = `Editing “${l.char}”`; }
   });
+  mats.append(color);
   section("Material", bar, mats, hint);
 
   // ── Interaction
@@ -130,10 +132,10 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
     }));
   });
   section("Edit one letter", glyphs);
-  section("Shape", dial("Inflate", "puff", 0, 1.6, 0.05), dial("Foil folds", "folds", 0, 1, 0.05));
+  section("Shape", dial("Inflate", "puff", 0, 1.6, 0.05), dial("Creases", "folds", 0, 1, 0.05));
   section("Fur", dial("Length", "furLength", 0.04, 0.32, 0.01), dial("Fineness", "furDensity", 45, 170, 5),
     dial("Clumping", "furClump", 0, 1, 0.05), dial("Combed", "furComb", 0, 1.6, 0.05));
-  section("Arrangement", choice(LAYOUTS, "layout"), dial("Tumble", "tumble", 0, 1.5, 0.05), dial("Spacing", "spacing", -0.15, 0.4, 0.01));
+  section("Arrangement", choice(LAYOUTS, "layout", row), dial("Tumble", "tumble", 0, 1.5, 0.05), dial("Spacing", "spacing", -0.15, 0.4, 0.01));
   section("Amounts", dial("Liquid", "drip", 0, 1, 0.05), dial("In the air", "floating", 0, 1, 0.05));
   section("Camera", dial("Light from", "lightAngle", -80, 80, 1), dial("Lens", "lens", 24, 135, 1), dial("Lens blur", "blur", 0, 1, 0.05));
   section("Export", el("label", { className: "check" }, [clear, "Transparent background"]), ...(h.link ? [row(btn("Copy scene link", h.link))] : []));

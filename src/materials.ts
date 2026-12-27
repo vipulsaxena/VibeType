@@ -54,8 +54,8 @@ export function makeMaterial(style: SolidId, tint: string): THREE.MeshPhysicalMa
       });
     case "balloon":
       return new THREE.MeshPhysicalMaterial({
-        color: tint, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03,
-        specularIntensity: 0.6, envMapIntensity: 0.95,
+        color: tint, roughness: 0.34, ior: 1.9, clearcoat: 1, clearcoatRoughness: 0.02,
+        specularIntensity: 0.7, envMapIntensity: 1.05,
       });
     case "pearl":
       return new THREE.MeshPhysicalMaterial({
