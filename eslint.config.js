@@ -1,7 +1,7 @@
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", ".wrangler", ".claude"] },
+  { ignores: ["dist", "dist-unity", ".wrangler", ".claude"] },
   ...tseslint.configs.recommended,
   {
     files: ["src/**/*.ts"],

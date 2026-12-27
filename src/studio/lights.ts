@@ -34,16 +34,16 @@ export const RIGS: Record<LightId, Rig> = {
 
 /** The set is in the reflections too: indoors its colour bounces onto the letters from behind and below,
  * outdoors they mirror a bright sky above a dark ground, with a clean horizon between them. */
-export function makeStudio(renderer: THREE.WebGLRenderer, id: LightId, backdrop: string, outside: boolean): THREE.Texture {
+export function makeStudio(renderer: THREE.WebGLRenderer, id: LightId, backdrop: string, around: "room" | "ground" | "air"): THREE.Texture {
   const rig = RIGS[id];
   const s = new THREE.Scene();
   s.add(new THREE.Mesh(
     new THREE.SphereGeometry(30, 48, 32),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
-      uniforms: { a: { value: new THREE.Color(rig.low) }, b: { value: new THREE.Color(rig.high) }, c: { value: new THREE.Color(backdrop) }, k: { value: 0.45 }, o: { value: outside ? 1 : 0 } },
+      uniforms: { a: { value: new THREE.Color(rig.low) }, b: { value: new THREE.Color(rig.high) }, c: { value: new THREE.Color(backdrop) }, k: { value: 0.45 }, o: { value: around === "room" ? 0 : 1 }, g: { value: around === "air" ? 1 : 0 } },
       vertexShader: "varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-      fragmentShader: "uniform vec3 a, b, c; uniform float k, o; varying vec3 p; void main(){ vec3 room = mix(a, b, smoothstep(-0.35, 0.55, p.y + 0.12 * p.x)); float near = max(smoothstep(0.1, -0.7, p.z), smoothstep(0.0, -0.8, p.y) * 0.8); vec3 inside = mix(room, c, near * k), heaven = mix(mix(c, vec3(1.0), 0.55) * 1.25, c * 0.8, smoothstep(0.0, 0.7, p.y)), ground = mix(c * 0.16, c * 0.05, smoothstep(0.0, -0.5, p.y)); gl_FragColor = vec4(mix(inside, mix(ground, heaven, smoothstep(-0.03, 0.03, p.y)), o), 1.0); }",
+      fragmentShader: "uniform vec3 a, b, c; uniform float k, o, g; varying vec3 p; void main(){ vec3 room = mix(a, b, smoothstep(-0.35, 0.55, p.y + 0.12 * p.x)); float near = max(smoothstep(0.1, -0.7, p.z), smoothstep(0.0, -0.8, p.y) * 0.8); vec3 inside = mix(room, c, near * k), heaven = mix(mix(c, vec3(1.0), 0.55) * 1.25, c * 0.8, smoothstep(0.0, 0.7, p.y)), ground = mix(mix(c * 0.16, c * 0.05, smoothstep(0.0, -0.5, p.y)), mix(c, vec3(1.0), 0.35) * 0.62, g); gl_FragColor = vec4(mix(inside, mix(ground, heaven, smoothstep(-0.03, 0.03, p.y)), o), 1.0); }",
     }),
   ));
   const panel = (w: number, h: number, pos: [number, number, number], power: number, tint = "#ffffff") => {

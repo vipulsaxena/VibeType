@@ -8,4 +8,6 @@ export function mention(text: string) {
   setTimeout(() => { if ($("#status").textContent === text) say(""); }, 4000);
 }
 
+/** Has this person asked for less motion? */
+export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 export const phone = matchMedia("(pointer: coarse)").matches;

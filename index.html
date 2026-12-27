@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>VibeType</title>
-    <meta name="claude:search" content="A 3D typography studio. Type any words and set each letter in fur, yarn, cereal, sprinkles, ice crystal, chrome, glass, foil balloon, pearl or gold chain. Pour chocolate or milk over it, light it, pick a lens and save a high-resolution picture. A 3D text generator and lettering render tool." />
+    <meta name="claude:search" content="A 3D typography studio. Type any words and set each letter in fur, yarn, cereal, sprinkles, ice crystal, chrome, glass, foil balloon, bubble letters or gold chain. Pour chocolate or milk over it, light it, pick a lens and save a high-resolution picture. A 3D text generator and lettering render tool." />
     <meta name="description" content="Type a word and build it out of sprinkles, fur, yarn, chrome or glass. Light it, pour chocolate over it and save the picture." />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="VibeType" />
@@ -23,11 +23,16 @@
   </head>
   <body>
     <main id="view">
-      <div id="sheet">
-        <canvas id="stage" role="img" aria-label="3D text preview. Drag to orbit, tap a letter to edit it."></canvas>
-        <div id="mark" hidden></div>
+      <canvas id="stage" role="img" tabindex="0" aria-label="3D text preview. Drag to turn the camera, with two fingers or Shift to move it, pinch or scroll to zoom. Arrow keys, plus and minus do the same. Tap a letter to edit it."></canvas>
+      <div id="crop" aria-hidden="true"></div>
+      <div id="mark" hidden></div>
+      <div id="below">
         <p id="status" role="status">Setting the type</p>
-        <p id="slug"></p>
+        <div id="camera" role="group" aria-label="Camera">
+          <button id="turn" type="button">Turn</button><button id="move" type="button">Move</button>
+          <button id="further" type="button" aria-label="Zoom out">−</button><output id="zoomed">1.0×</output><button id="closer" type="button" aria-label="Zoom in">+</button>
+          <button id="front" type="button" hidden>Reset</button>
+        </div>
         <button id="play" type="button" hidden>Pause</button>
       </div>
     </main>

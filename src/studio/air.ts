@@ -37,7 +37,7 @@ export function floaters(S: Scene, span: THREE.Vector2, first: StyleId): THREE.O
   };
   const groups: [THREE.BufferGeometry, THREE.Material, THREE.Color[], number][] = kinds.length
     ? kinds.map((k) => [pieceGeometry(k), pieceMaterial(k), pieceColors(k, COLORS[k][0]), k === "sprinkles" ? 1.5 : 1.05])
-    : [[new THREE.SphereGeometry(0.036, 40, 28), makeMaterial(first === "glass" || first === "chrome" || first === "pearl" || first === "chain" ? first : "balloon", "#ffffff"),
+    : [[new THREE.SphereGeometry(0.036, 40, 28), makeMaterial(first === "glass" || first === "chrome" || first === "chain" ? first : "balloon", "#ffffff"),
         S.mix.flatMap((m) => COLORS[m]).map((c) => new THREE.Color(c)), 1]];
   groups.forEach(([geo, mat, pal, size], g) => {
     const n = Math.ceil(total / groups.length);

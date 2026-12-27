@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rng } from "../../src/scene/random";
-import { ASSORTED, decode, DEFAULT, encode, useMaterial, type Scene } from "../../src/scene/state";
+import { decode, DEFAULT, encode, mixFrom, mixWith, PLACES, useMaterial, usePlace, type Scene } from "../../src/scene/state";
 
 const link = (o: object) => encode({ ...DEFAULT, ...o } as Scene);
 
@@ -43,7 +43,7 @@ describe("changing the material", () => {
     expect(next).toMatchObject({ mix: ["balloon"], tint: "#123456", over: { 0: { style: "fur" } }, lens: 50, puff: 1.3, folds: 0.8 });
   });
   it("is undone by going back", () => {
-    const there = { ...DEFAULT, ...useMaterial(ASSORTED, DEFAULT) };
+    const there = { ...DEFAULT, ...useMaterial(mixFrom("fur"), DEFAULT) };
     expect({ ...there, ...useMaterial(DEFAULT.mix, there) }).toEqual(DEFAULT);
   });
 });
@@ -53,4 +53,24 @@ it("random numbers repeat and stay in range", () => {
   expect(a).toEqual(Array.from({ length: 200 }, (_, i) => rng(7, i, 3)));
   expect(Math.min(...a)).toBeGreaterThanOrEqual(0);
   expect(Math.max(...a)).toBeLessThan(1);
+});
+
+describe("mixing", () => {
+  it("starts from what is there, and always keeps one", () => {
+    expect(mixFrom("print")).toEqual(["print", "fur", "chrome"]);
+    expect(mixWith(["fur", "chrome"], "glass")).toEqual(["fur", "chrome", "glass"]);
+    expect(mixWith(["fur", "chrome"], "fur")).toEqual(["chrome"]);
+    expect(mixWith(["fur"], "fur")).toEqual(["fur"]);
+  });
+});
+
+describe("places", () => {
+  it("bring their colour and light, but keep one the person chose", () => {
+    const S = { ...DEFAULT, set: "wall" as const, backdrop: PLACES.wall.backdrop, light: PLACES.wall.light };
+    expect(usePlace("sky", S)).toEqual({ set: "sky", backdrop: PLACES.sky.backdrop, light: PLACES.sky.light });
+    expect(usePlace("sky", { ...S, backdrop: "#123456" })).not.toHaveProperty("backdrop");
+  });
+  it("read links from when bubble letters were called pearl", () => {
+    expect(decode(link({ mix: ["pearl"] }))?.mix).toEqual(["bubble"]);
+  });
 });

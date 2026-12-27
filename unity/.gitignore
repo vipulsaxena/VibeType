@@ -1,0 +1,13 @@
+/Library/
+/Temp/
+/Logs/
+/UserSettings/
+/build/
+/obj/
+*.csproj
+*.sln
+# made by Assets/Editor/WebBuild.cs on every build
+/Assets/Generated/
+/Assets/Generated.meta
+/Assets/Resources/
+/Assets/Resources.meta

@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import type { FurOptions } from "./fur";
 
-export type StyleId = "chrome" | "glass" | "balloon" | "fur" | "plush" | "pearl" | "chain" | "cereal" | "yarn" | "sprinkles" | "crystal";
+export type StyleId = "chrome" | "glass" | "balloon" | "fur" | "plush" | "bubble" | "chain" | "cereal" | "yarn" | "sprinkles" | "crystal" | "print";
 
-export const STYLE_IDS: StyleId[] = ["chrome", "glass", "balloon", "fur", "plush", "yarn", "cereal", "sprinkles", "crystal", "pearl", "chain"];
-export type SolidId = "chrome" | "glass" | "balloon" | "pearl" | "chain";
+export const STYLE_IDS: StyleId[] = ["chrome", "glass", "balloon", "print", "bubble", "fur", "plush", "yarn", "cereal", "sprinkles", "crystal", "chain"];
+export type SolidId = "chrome" | "glass" | "balloon" | "bubble" | "chain";
+/** Inflated as a sheet of foil, by simulation. */
+export const isFoil = (s: StyleId) => s === "balloon" || s === "print";
 export const isFur = (s: StyleId): s is "fur" | "plush" => s === "fur" || s === "plush";
 
 /** Colours each material is dealt from; the first is what a swatch shows. */
@@ -12,9 +14,10 @@ export const COLORS: Record<StyleId, string[]> = {
   fur: ["#ff8a1f", "#2f62f0", "#ff4f98", "#1f9d6b", "#8a4fe0"],
   plush: ["#9dbdf2", "#f3a9c4", "#e9d9b8"],
   balloon: ["#ff4f88", "#2f6dff", "#ffb013", "#ff4a26", "#7f5bff"],
+  print: ["#ffc814", "#0c0c0d", "#f2a9e6", "#2f62f0"],
   chrome: ["#f4f5f7"],
   glass: ["#bfe3ff", "#ffc4dd", "#cfc6ff"],
-  pearl: ["#f3e9e6"],
+  bubble: ["#f8dcea"],
   chain: ["#ffd481"],
   // near-white means "keep the assortment" for the first two
   cereal: ["#fefefe"],
@@ -69,6 +72,29 @@ function darkEdges(mat: THREE.MeshPhysicalMaterial, tint: string) {
   return mat;
 }
 
+/** Thin, tight skin with light inside it: pale where it bulges, deep and glowing in the creases and at the rim. */
+function skin(tint: string) {
+  const c = new THREE.Color(tint), hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl);
+  const deep = new THREE.Color().setHSL((hsl.h + 0.985) % 1, Math.min(1, hsl.s * 1.25), Math.max(0.12, hsl.l * 0.56 - 0.02));
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: tint, roughness: 0.36, clearcoat: 0.55, clearcoatRoughness: 0.22, specularIntensity: 0.6, envMapIntensity: 0.9,
+    iridescence: 0.35, iridescenceIOR: 1.4, iridescenceThicknessRange: [200, 420],
+  });
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uDeep = { value: deep };
+    s.vertexShader = "attribute float aFold;\nvarying float vFold;\n" + s.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvFold = aFold;");
+    s.fragmentShader = "uniform vec3 uDeep;\nvarying float vFold;\n" + s.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+{
+  float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition)));
+  float glow = max(smoothstep(0.35, 0.9, vFold), 0.5 * pow(rim, 2.5));
+  diffuseColor.rgb = mix(diffuseColor.rgb, uDeep, glow);
+}`).replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += uDeep * 0.28 * smoothstep(0.3, 1.0, vFold);");
+  };
+  mat.customProgramCacheKey = () => "vibe-skin";
+  return mat;
+}
+
 /** Fresh material per letter so colours can vary within a style. */
 export function makeMaterial(style: SolidId, tint: string): THREE.MeshPhysicalMaterial {
   switch (style) {
@@ -87,11 +113,7 @@ export function makeMaterial(style: SolidId, tint: string): THREE.MeshPhysicalMa
         color: tint, roughness: 0.34, ior: 1.9, clearcoat: 1, clearcoatRoughness: 0.02,
         specularIntensity: 0.7, envMapIntensity: 1.05,
       });
-    case "pearl":
-      return new THREE.MeshPhysicalMaterial({
-        color: tint, roughness: 0.22, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.05,
-        iridescence: 1, iridescenceIOR: 1.7, iridescenceThicknessRange: [240, 520],
-      });
+    case "bubble": return skin(tint);
     case "chain":
       return new THREE.MeshPhysicalMaterial({
         color: tint, metalness: 1, roughness: 0.16, envMapIntensity: 1.8,

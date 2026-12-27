@@ -48,7 +48,8 @@ void main() {
 };
 
 /** Still water up to the horizon. It mirrors the letters, and ripples as soon as there is wind. */
-export function water({ S, floor, far, light }: Shot): Set {
+export function water(shot: Shot): Set {
+  const { S, floor, far } = shot;
   const { haze, deep, lit } = palette(S.backdrop);
   const mirror = new Reflector(new THREE.PlaneGeometry(far * 2, far * 2), { shader: SHADER, textureWidth: 64, textureHeight: 64, multisample: 4, clipBias: 0.001 });
   Object.assign((mirror.material as THREE.ShaderMaterial).uniforms, AIR, { uHaze: { value: haze }, uDeep: { value: deep }, uLit: { value: lit } });
@@ -65,7 +66,7 @@ export function water({ S, floor, far, light }: Shot): Set {
     e[8] = -e[8];
   };
   const g = new THREE.Group();
-  g.add(sky(S.backdrop, light, far), mirror);
+  g.add(sky(shot, 0), mirror);
   g.userData.free = () => mirror.dispose();
   return { object: g, resize: (w, h) => mirror.getRenderTarget().setSize(Math.min(2048, Math.round(w * 0.75)), Math.min(2048, Math.round(h * 0.75))) };
 }

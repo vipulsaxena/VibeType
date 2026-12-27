@@ -20,7 +20,7 @@ export class Output {
   async save(clear: boolean, progress: (done: number) => void) {
     const [w, h] = this.stage.exportSize();
     try {
-      const data = await this.stage.picture(w, h, this.store.scene.blur ? 128 : 64, clear, progress);
+      const data = await this.stage.picture(w, h, this.store.scene.blur ? 160 : 96, clear, progress);
       const filename = `vibetype-${this.word.letters().join("").replace(/[^\p{L}\p{N}]/gu, "") || "scene"}.png`;
       this.show(data);
       if (saver) await saver.save({ filename, data }).catch(() => {}); // declined: the picture is still on screen

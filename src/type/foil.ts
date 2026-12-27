@@ -9,7 +9,7 @@ import Delaunator from "delaunator";
  * Front and back are mirror images, so only the front sheet is solved.
  */
 export type Loop = number[]; // x0, y0, x1, y1 … closed, in scene units
-export type Pillow = { pos: Float32Array; nor: Float32Array; index: Uint32Array };
+export type Pillow = { pos: Float32Array; nor: Float32Array; index: Uint32Array; /** where each point lay on the flat sheet */ flat: Float32Array };
 export type FoilJob = { letters: Loop[][]; puff: number; crease: number; seed: number };
 
 /** Points along closed loops at an even spacing. */
@@ -104,6 +104,9 @@ export function inflateFoil({ letters, puff, crease, seed }: FoilJob): Pillow[] 
   const STEPS = 440, dt = 1 / 60 / 4, touch = h * 0.95;
   const grow = 1.04 + puff * 0.13; // the outline shrinks as it fills; this gives the size back, and pushes neighbours together
   const push = 30 + puff * 26;
+  // Foil does not stretch, so pressure alone hardly shows. What does is how much air is in: every letter is filled, then air is
+  // let out until this share is left. It was full once, so it stays wrinkled where it sags
+  const share = 0.37 + 0.63 * Math.min(1, puff / 1.05), full = new Float32Array(letters.length), air = new Float32Array(letters.length), press = new Float32Array(letters.length);
   const soft = 0.09 - 0.075 * crease; // stiff foil bends in broad curves, thin foil crumples
   // likely contacts, refreshed now and then: a hash grid with chained cells, each pair of cells visited once
   const BUCKETS = 1 << 17, head = new Int32Array(BUCKETS), chain = new Int32Array(N);
@@ -133,10 +136,21 @@ export function inflateFoil({ letters, puff, crease, seed }: FoilJob): Pillow[] 
 
   for (let step = 0; step < STEPS; step++) {
     const u = Math.min(1, step / (STEPS * 0.5)), g = 1 + (grow - 1) * u, blow = push * (0.25 + 0.75 * u), damp = step > STEPS * 0.75 ? 0.94 : 0.985;
+    press.fill(blow);
+    if (share < 1 && step >= STEPS * 0.45) {
+      air.fill(0);
+      for (let t = 0; t < T.length; t += 3) {
+        const a = T[t] * 3, b = T[t + 1] * 3, c = T[t + 2] * 3;
+        air[body[T[t]]] += ((X[b] - X[a]) * (X[c + 1] - X[a + 1]) - (X[c] - X[a]) * (X[b + 1] - X[a + 1])) * (X[a + 2] + X[b + 2] + X[c + 2]);
+      }
+      if (step === Math.ceil(STEPS * 0.45)) full.set(air);
+      const left = 1 - (1 - share) * Math.min(1, (step / STEPS - 0.45) / 0.3);
+      for (let b = 0; b < air.length; b++) press[b] = push * Math.max(-0.35, Math.min(1, (left - air[b] / full[b]) * 9));
+    }
     for (let t = 0; t < T.length; t += 3) {
       const a = T[t] * 3, b = T[t + 1] * 3, c = T[t + 2] * 3;
       const ux = X[b] - X[a], uy = X[b + 1] - X[a + 1], uz = X[b + 2] - X[a + 2], vx = X[c] - X[a], vy = X[c + 1] - X[a + 1], vz = X[c + 2] - X[a + 2];
-      const k = (blow * dt) / (h * h * 0.866 * 6);
+      const k = (press[body[T[t]]] * dt) / (h * h * 0.866 * 6);
       const fx = (uy * vz - uz * vy) * k, fy = (uz * vx - ux * vz) * k, fz = (ux * vy - uy * vx) * k;
       V[a] += fx; V[a + 1] += fy; V[a + 2] += fz; V[b] += fx; V[b + 1] += fy; V[b + 2] += fz; V[c] += fx; V[c + 1] += fy; V[c + 2] += fz;
     }
@@ -172,6 +186,8 @@ export function inflateFoil({ letters, puff, crease, seed }: FoilJob): Pillow[] 
     for (let i = 0; i < N; i++) if (!isRim[i]) for (let q = 0; q < 3; q++) X[i * 3 + q] += (sum[i * 3 + q] / deg[i] - X[i * 3 + q]) * w;
   }
 
+  if (puff > 1.3) for (let i = 2; i < N * 3; i += 3) X[i] *= 1 + (puff - 1.3) * 0.5; // filled to bursting
+
   // front plus mirrored back as one closed skin, then smoothed once
   return sheets.map((q, b) => {
     const s0 = start[b], n = q.p.length / 2, pos: number[] = [], back: number[] = [], idx: number[] = [];
@@ -182,8 +198,8 @@ export function inflateFoil({ letters, puff, crease, seed }: FoilJob): Pillow[] 
     for (let i = 0; i < n; i++) flat.push(q.p[i * 2], q.p[i * 2 + 1]);
     for (let i = q.rim; i < n; i++) flat.push(q.p[i * 2], q.p[i * 2 + 1]);
     const [fine, index, from] = loopSubdivide(pos, idx, flat);
-    const skin = finish(fine, index);
-    return crease > 0 ? finish(gather(skin, from, q.rims, crease, wob), index) : skin;
+    const skin = finish(fine, index, from);
+    return crease > 0 ? finish(gather(skin, from, q.rims, crease, wob), index, from) : skin;
   });
 }
 
@@ -251,7 +267,7 @@ function loopSubdivide(p: number[], idx: number[], flat: number[]): [Float32Arra
   return [out, index, from];
 }
 
-function finish(pos: Float32Array, index: Uint32Array): Pillow {
+function finish(pos: Float32Array, index: Uint32Array, flat: Float32Array): Pillow {
   const nor = new Float32Array(pos.length);
   for (let t = 0; t < index.length; t += 3) {
     const a = index[t] * 3, b = index[t + 1] * 3, c = index[t + 2] * 3;
@@ -260,5 +276,5 @@ function finish(pos: Float32Array, index: Uint32Array): Pillow {
     for (const i of [a, b, c]) { nor[i] += x; nor[i + 1] += y; nor[i + 2] += z; }
   }
   for (let i = 0; i < nor.length; i += 3) { const l = Math.hypot(nor[i], nor[i + 1], nor[i + 2]) || 1; nor[i] /= l; nor[i + 1] /= l; nor[i + 2] /= l; }
-  return { pos, nor, index };
+  return { pos, nor, index, flat };
 }

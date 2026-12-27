@@ -11,11 +11,12 @@ const browser = await chromium.launch({
   executablePath: existsSync(local) ? local : undefined,
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
 });
-const LIGHT = { text: "l", mix: ["pearl"], drip: 0, floating: 0, blur: 0, wind: 0 }; // quick to draw without a graphics card
+const LIGHT = { text: "l", mix: ["bubble"], drip: 0, floating: 0, blur: 0, wind: 0 }; // quick to draw without a graphics card
 const scene = (o) => `#${Buffer.from(JSON.stringify({ ...LIGHT, ...o })).toString("base64url")}`;
 
-async function open(hash, options = {}, query = "") {
-  const page = await (await browser.newContext({ viewport: { width: 900, height: 260 }, ...options })).newPage(), trouble = [];
+const opener = (mine) => async (hash, options = {}, query = "") => {
+  const context = await browser.newContext({ viewport: { width: 400, height: 300 }, ...options }), page = await context.newPage(), trouble = [];
+  mine.push(context);
   page.setDefaultTimeout(60000);
   page.on("pageerror", (e) => trouble.push(e.message));
   page.on("console", (m) => m.type() === "error" && trouble.push(m.text()));
@@ -46,12 +47,12 @@ async function rests(page) {
 }
 
 const tests = {
-  async "edits, undoes, saves and then rests"() {
+  async "edits, undoes, saves and then rests"(open) {
     const { page, trouble } = await open(scene({}));
     await press(page, "Glass");
     assert.equal(await down(page, "Glass"), "true");
     await press(page, "Undo");
-    assert.equal(await down(page, "Pearl"), "true");
+    assert.equal(await down(page, "Bubble"), "true");
     await page.fill("textarea", "ok");
     assert.ok(await rests(page), "drawing stops once the picture is sharp");
     const file = page.waitForEvent("download");
@@ -59,24 +60,59 @@ const tests = {
     assert.equal((await file).suggestedFilename(), "vibetype-ok.png");
     assert.deepEqual(trouble, []);
   },
-  async "marks the letter being edited, and changes only that one"() {
+  async "swells under the hand, takes its exact shape and then rests"(open) {
+    const { page, trouble } = await open(scene({ text: "o" }));
+    const look = () => page.evaluate(() => document.querySelector("#stage").toDataURL());
+    assert.ok(await rests(page));
+    const before = await look();
+    await page.evaluate(() => { const i = [...document.querySelectorAll(".dial")].find((d) => d.textContent.startsWith("Inflate")).querySelector("input"); i.value = "1.6"; i.dispatchEvent(new Event("input")); });
+    assert.ok(await rests(page), "drawing stops once the letters have settled");
+    assert.notEqual(await look(), before);
+    assert.deepEqual(trouble, []);
+  },
+  async "marks the letter being edited, and changes only that one"(open) {
     const { page, trouble } = await open(scene({ text: "ll" }));
     await page.evaluate(() => document.querySelector('[aria-label^="Edit letter 2"]').click());
     assert.ok(await page.isVisible("#mark"));
     await press(page, "Chrome");
     assert.equal(await down(page, "Chrome"), "true");
     await press(page, "Whole word");
-    assert.equal(await down(page, "Pearl"), "true");
+    assert.equal(await down(page, "Bubble"), "true");
     assert.ok(!(await page.isVisible("#mark")));
     assert.deepEqual(trouble, []);
   },
-  async "turns the light with the keyboard"() {
+  async "turns, moves and zooms the camera, and goes back"(open) {
+    const { page, trouble } = await open(scene({}));
+    const view = () => page.evaluate(() => { const s = JSON.parse(atob(localStorage.getItem("vibetype-scene").replace(/-/g, "+").replace(/_/g, "/"))); return [s.turn, s.tilt, s.zoom, s.panX]; });
+    const drag = async () => { await page.mouse.move(60, 60); await page.mouse.down(); await page.mouse.move(100, 60, { steps: 4 }); await page.mouse.up(); };
+    await drag();
+    const [turn] = await view();
+    assert.ok(turn < 3, "a drag turns");
+    await page.click("#move"); await drag();
+    assert.ok((await view())[3] < -0.1, "in Move, a drag moves");
+    await page.mouse.wheel(0, -400);
+    await page.waitForFunction(() => parseFloat(document.querySelector("#zoomed").textContent) > 1.5);
+    await page.click("#front");
+    assert.deepEqual(await view(), [7, 3.5, 1, 0]);
+    assert.ok(!(await page.isVisible("#front")));
+    assert.deepEqual(trouble, []);
+  },
+  async "puts a mix together"(open) {
+    const { page } = await open(scene({ text: "ll" }));
+    await press(page, "Mixed"); await press(page, "Glass");
+    assert.deepEqual([await down(page, "Mixed"), await down(page, "Bubble"), await down(page, "Glass")], ["true", "true", "true"]);
+    await press(page, "Bubble");
+    assert.equal(await down(page, "Bubble"), "false");
+    await press(page, "Mixed");
+    assert.equal(await down(page, "Mixed"), "false");
+  },
+  async "turns the light with the keyboard"(open) {
     const { page } = await open(scene({ lightAngle: 0 }));
     await page.focus('[aria-label="Light from"]');
     await page.keyboard.press("ArrowRight");
     assert.equal(await page.getAttribute('[aria-label="Light from"]', "aria-valuetext"), "1° right");
   },
-  async "moves in the wind, and rests when paused"() {
+  async "moves in the wind, and rests when paused"(open) {
     const { page, trouble } = await open(scene({ wind: 0.5 }));
     const count = () => page.evaluate(() => window.draws), a = await count();
     await page.waitForFunction((n) => window.draws > n + 200, a);
@@ -87,21 +123,31 @@ const tests = {
     assert.ok(!(await page.isVisible("#play")), "nothing to play when the air is still");
     assert.deepEqual(trouble, []);
   },
-  async "is still for people who ask for less motion"() {
+  async "is still for people who ask for less motion"(open) {
     const { page } = await open(scene({ wind: 0.5 }), { reducedMotion: "reduce" });
     assert.equal(await page.textContent("#play"), "Play");
     assert.ok(await rests(page));
   },
-  async "builds every set without errors"() {
+  async "builds every set without errors"(open) {
     const { page, trouble } = await open(scene({}));
-    for (const name of ["Silk", "Water", "Meadow", "Wall"]) {
+    for (const name of ["Padded", "Sky", "Frosted", "Silk", "Water", "Meadow", "Wall"]) {
       await press(page, name);
       assert.equal(await down(page, name), "true");
       await page.waitForTimeout(700);
     }
     assert.deepEqual(trouble, []);
   },
-  async "fits a small phone, in the dark"() {
+  async "fills the window, without a frame"(open) {
+    const { page } = await open(scene({}));
+    const box = () => page.evaluate(() => { const r = document.querySelector("#stage").getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
+    assert.deepEqual(await box(), [0, 0, 400, 168]);
+    await page.setViewportSize({ width: 320, height: 600 });
+    await page.waitForFunction(() => document.querySelector("#stage").getBoundingClientRect().width === 320);
+    const [x, y, , h] = await box();
+    assert.deepEqual([x, y], [0, 0]);
+    assert.ok(h >= await page.evaluate(() => document.querySelector("#panel").getBoundingClientRect().top), "no gap above the panel");
+  },
+  async "fits a small phone, in the dark"(open) {
     const { page } = await open(scene({}), { viewport: { width: 320, height: 640 }, colorScheme: "dark" });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
     const cut = await page.evaluate(() => [...document.querySelectorAll("#panel button")].filter((b) => b.textContent && b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent));
@@ -109,8 +155,14 @@ const tests = {
   },
 };
 
-const results = await Promise.all(Object.entries(tests).map(async ([name, run]) => {
-  try { await run(); console.log(`✓ ${name}`); return true; } catch (e) { console.error(`✗ ${name}\n${e.stack}`); return false; }
+// Two at a time, and pages are closed when their test is over: each one draws without a graphics card, and would starve the others
+const queue = Object.entries(tests), results = [];
+await Promise.all(Array.from({ length: 2 }, async () => {
+  for (let next; (next = queue.shift()); ) {
+    const [name, run] = next, mine = [];
+    try { await run(opener(mine)); console.log(`✓ ${name}`); results.push(true); } catch (e) { console.error(`✗ ${name}\n${e.stack}`); results.push(false); }
+    await Promise.all(mine.map((c) => c.close()));
+  }
 }));
 await browser.close();
 await server.close();

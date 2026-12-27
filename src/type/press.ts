@@ -123,6 +123,7 @@ export function pillowGeometry(p: Pillow, x: number, y: number) {
   for (let i = 0; i < pos.length; i += 3) { pos[i] -= x; pos[i + 1] -= y; }
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
   g.setAttribute("normal", new THREE.BufferAttribute(p.nor, 3));
+  g.setAttribute("aFlat", new THREE.BufferAttribute(p.flat, 2));
   g.setIndex(new THREE.BufferAttribute(p.index, 1));
   g.computeBoundingBox(); g.computeBoundingSphere();
   g.userData.cached = true;

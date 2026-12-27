@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Font } from "three/examples/jsm/loaders/FontLoader.js";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { rng } from "../scene/random";
 import { MarchingCubes } from "three/examples/jsm/objects/MarchingCubes.js";
 
@@ -263,6 +264,88 @@ export function inflatedGeometry(char: string, font: Font, opt: InflateOptions):
   mc.update();
 
   return harvest(mc, half);
+}
+
+/**
+ * Bubble letters: strokes swell until the holes and gaps between them close, and what is left of a hole is a crease.
+ * The letter is still read by those creases, so they run exactly along the middle of each former opening.
+ * `aFold` tells the material how deep in a crease a point is.
+ */
+export function bubbleGeometry(char: string, font: Font, puff: number): THREE.BufferGeometry | null {
+  const res = 144, grow = 0.066 + puff * 0.03, f = glyphField(char, font, res, 0, 0.19);
+  if (!f) return null;
+  const { D: ink, half, coord } = f, step = (2 * half) / res, D = ink.map((d) => d + grow), before = enclosed(ink, res);
+  // Creases, as line pieces with a depth. Every hole folds shut along its longest direction, upright when it has none.
+  const folds: number[] = [], seen = new Uint8Array(res * res);
+  for (let i = 0; i < before.length; i++) if (before[i] && !seen[i]) {
+    const hole = [i];
+    seen[i] = 1;
+    for (let k = 0; k < hole.length; k++) for (const o of [-1, 1, -res, res]) { const a = hole[k] + o; if (before[a] && !seen[a]) { seen[a] = 1; hole.push(a); } }
+    let mx = 0, my = 0, xx = 0, yy = 0, xy = 0;
+    for (const a of hole) { mx += (a % res) / hole.length; my += Math.floor(a / res) / hole.length; }
+    for (const a of hole) { const x = (a % res) - mx, y = Math.floor(a / res) - my; xx += x * x; yy += y * y; xy += x * y; }
+    const uneven = Math.hypot(xx - yy, 2 * xy) / (xx + yy || 1), turn = uneven < 0.22 ? Math.PI / 2 : 0.5 * Math.atan2(2 * xy, xx - yy), c = Math.cos(turn), q = Math.sin(turn);
+    let lo = 0, hi = 0;
+    for (const a of hole) { const t = ((a % res) - mx) * c + (Math.floor(a / res) - my) * q; lo = Math.min(lo, t); hi = Math.max(hi, t); }
+    folds.push(mx + c * lo * 0.86, my + q * lo * 0.86, mx + c * hi * 0.86, my + q * hi * 0.86);
+  }
+  // gaps between arms close along their middle. A short one is only a notch in the outline: no dimple there
+  const gaps = new Float32Array(res * res), mid: number[] = [];
+  for (let y = 1; y < res - 1; y++) for (let x = 1; x < res - 1; x++) {
+    const i = x + y * res, gap = -ink[i];
+    if (before[i] || gap < step * 0.6 || D[i] <= -step) continue;
+    if (Math.hypot(ink[i + 1] - ink[i - 1], ink[i + res] - ink[i - res]) / (2 * step) <= 0.55) gaps[i] = Math.min(1, Math.max(0, gap / grow - 0.12) * 1.7);
+  }
+  const met = new Uint8Array(res * res);
+  for (let i = 0; i < gaps.length; i++) if (gaps[i] && !met[i]) {
+    const run = [i];
+    met[i] = 1;
+    for (let k = 0; k < run.length; k++) for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const a = run[k] + u + v * res; if (gaps[a] && !met[a]) { met[a] = 1; run.push(a); } }
+    const xs = run.map((a) => a % res), ys = run.map((a) => Math.floor(a / res));
+    if (Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * step > 0.085) for (const a of run) mid.push(a % res, Math.floor(a / res), gaps[a]);
+  }
+  // a wide hole would stay a hole: close all but a pinprick of it, the crease does the rest
+  for (let i = 0; i < D.length; i++) if (before[i]) D[i] = Math.max(D[i], 0.012);
+  const V = solveMembrane(D, res, step), fold = new Float32Array(res * res), k = 0.42 + puff * 0.62;
+  for (let i = 0; i < V.length; i++) {
+    if (D[i] <= 0) continue;
+    const x = i % res, y = Math.floor(i / res);
+    let deep = 0;
+    for (let m = 0; m < mid.length; m += 3) {
+      const d2 = (x - mid[m]) ** 2 + (y - mid[m + 1]) ** 2;
+      if (d2 < 900) deep = Math.max(deep, mid[m + 2] * Math.exp(-Math.sqrt(d2) * step / 0.034));
+    }
+    for (let m = 0; m < folds.length; m += 4) {
+      const ax = folds[m], ay = folds[m + 1], dx = folds[m + 2] - ax, dy = folds[m + 3] - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+      deep = Math.max(deep, Math.exp((-Math.hypot(x - ax - t * dx, y - ay - t * dy) * step) / 0.03));
+    }
+    fold[i] = deep;
+  }
+  // the middle is found cell by cell, so it is a little ragged: draw it out into one clean line
+  let line = fold;
+  for (let it = 0; it < 5; it++) {
+    const b = line.slice();
+    for (let i = res + 1; i < b.length - res - 1; i++) if (D[i] > 0) b[i] = (line[i] * 4 + (line[i - 1] + line[i + 1] + line[i - res] + line[i + res]) * 2 + line[i - res - 1] + line[i - res + 1] + line[i + res - 1] + line[i + res + 1]) / 16;
+    line = b;
+  }
+  for (let i = 0; i < V.length; i++) if (D[i] > 0) { fold[i] = Math.min(1, line[i] * 1.22); V[i] *= 1 - 0.94 * fold[i]; }
+  const mc = getCubes(res);
+  mc.reset();
+  for (let iz = 0; iz < res; iz++) {
+    const zk = (coord(iz) / k) ** 2;
+    for (let i = 0; i < V.length; i++) mc.field[i + iz * V.length] = V[i] - zk;
+  }
+  mc.update();
+  const soup = harvest(mc, half), P = soup.attributes.position.array, F = new Float32Array(P.length / 3);
+  for (let i = 0; i < F.length; i++) {
+    const at = (v: number) => Math.max(0, Math.min(res - 1.001, (v / half) * (res / 2) + res / 2)), x = at(P[i * 3]), y = at(P[i * 3 + 1]), u = x % 1, v = y % 1, q = Math.floor(x) + Math.floor(y) * res;
+    F[i] = (fold[q] * (1 - u) + fold[q + 1] * u) * (1 - v) + (fold[q + res] * (1 - u) + fold[q + res + 1] * u) * v;
+  }
+  soup.setAttribute("aFold", new THREE.BufferAttribute(F, 1));
+  const geo = mergeVertices(soup, 1e-5);
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  return geo;
 }
 
 /** Clear the columns that dip between two higher sides, as in a v: nothing is poured there, so it would be a stray blob. */

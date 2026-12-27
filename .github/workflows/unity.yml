@@ -1,0 +1,73 @@
+# Builds the Unity version and publishes it to GitHub Pages, at an address of its own. The main site is not touched.
+# Needs the repository secrets UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD (see unity/README.md).
+name: Unity
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [unity/**, src/**, .github/workflows/unity.yml]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: unity
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      ready: ${{ steps.licence.outputs.ready }}
+    env:
+      UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+    steps:
+      - id: licence
+        run: |
+          if [ -n "$UNITY_LICENSE" ]; then echo "ready=yes" >> "$GITHUB_OUTPUT"
+          else echo "::notice::No Unity licence yet, so nothing was built. unity/README.md says how to add one."; fi
+      - uses: actions/checkout@v4
+        if: steps.licence.outputs.ready
+      - uses: actions/setup-node@v4
+        if: steps.licence.outputs.ready
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - if: steps.licence.outputs.ready
+        run: npm ci && npm run build:unity
+      - uses: actions/cache@v4
+        if: steps.licence.outputs.ready
+        with:
+          path: unity/Library
+          key: unity-${{ hashFiles('unity/Assets/**', 'unity/Packages/**', 'unity/ProjectSettings/**') }}
+          restore-keys: unity-
+      - uses: game-ci/unity-builder@v4
+        if: steps.licence.outputs.ready
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          projectPath: unity
+          targetPlatform: WebGL
+          buildMethod: WebBuild.Web
+          versioning: None
+          allowDirtyBuild: true
+      - if: steps.licence.outputs.ready
+        run: |
+          mkdir site
+          cp -r dist-unity/. site/
+          cp -r unity/build/WebGL/VibeType/Build site/Build
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.licence.outputs.ready
+        with:
+          path: site
+  publish:
+    needs: build
+    if: needs.build.outputs.ready
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4

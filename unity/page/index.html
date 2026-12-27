@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VibeType, Unity version</title>
+    <meta name="robots" content="noindex" />
+    <meta name="description" content="Type a word and build it out of sprinkles, fur, yarn, chrome or glass. Light it, pour chocolate over it and save the picture." />
+    <meta name="theme-color" content="#e6e6e4" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" type="image/png" href="../../public/icon.png" />
+    <link rel="apple-touch-icon" href="../../public/icon.png" />
+    <link rel="preload" as="font" type="font/woff2" href="../../src/fonts/instrument-sans-latin.woff2" crossorigin />
+  </head>
+  <body>
+    <main id="view">
+      <canvas id="stage" role="img" tabindex="0" aria-label="3D text preview. Drag to turn the camera, with two fingers or Shift to move it, pinch or scroll to zoom. Arrow keys, plus and minus do the same. Tap a letter to edit it."></canvas>
+      <div id="crop" aria-hidden="true"></div>
+      <div id="mark" hidden></div>
+      <div id="below">
+        <p id="status" role="status">Setting the type</p>
+        <div id="camera" role="group" aria-label="Camera">
+          <button id="turn" type="button">Turn</button><button id="move" type="button">Move</button>
+          <button id="further" type="button" aria-label="Zoom out">−</button><output id="zoomed">1.0×</output><button id="closer" type="button" aria-label="Zoom in">+</button>
+          <button id="front" type="button" hidden>Reset</button>
+        </div>
+        <button id="play" type="button" hidden>Pause</button>
+      </div>
+    </main>
+    <dialog id="result" aria-label="Finished picture">
+      <img alt="Your finished picture" />
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
+    <form id="panel" autocomplete="off"></form>
+    <script type="module" src="../../src/unity/main.ts"></script>
+  </body>
+</html>

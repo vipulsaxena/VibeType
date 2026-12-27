@@ -1,7 +1,7 @@
 import { FontLoader, type Font } from "three/examples/jsm/loaders/FontLoader.js";
 import { describe, expect, it } from "vitest";
 import fredoka from "../../src/fonts/fredoka-600.typeface.json";
-import { coatGeometry, inflatedGeometry } from "../../src/type/inflate";
+import { bubbleGeometry, coatGeometry, inflatedGeometry } from "../../src/type/inflate";
 import { tallFont } from "../../src/type/tall";
 
 const font: Font = new FontLoader().parse(fredoka as never), tall = tallFont(font, 1.3);
@@ -44,4 +44,17 @@ it("tall letters are taller, not wider", () => {
   const [w, h] = box(font), [W, H] = box(tall);
   expect(W).toBeCloseTo(w, 2);
   expect(H / h).toBeCloseTo(1.3, 1);
+});
+
+describe("bubble letters", () => {
+  // the holes are closed, so the creases are all there is to read a letter by
+  it.each(["a", "e", "o", "B", "D", "R", "8"])("folds the hole of %s into a deep crease", (char) => {
+    const geo = bubbleGeometry(char, font, 1.1)!, fold = geo.attributes.aFold.array as Float32Array, P = geo.attributes.position.array;
+    const deep = [...fold.keys()].filter((i) => fold[i] > 0.75 && P[i * 3 + 2] > 0), top = Math.max(...[...fold.keys()].map((i) => P[i * 3 + 2]));
+    expect(deep.length).toBeGreaterThan(20);
+    expect(Math.max(...deep.map((i) => P[i * 3 + 2]))).toBeLessThan(top * 0.75);
+  });
+  it("leaves a letter without openings smooth", () => {
+    expect(Math.max(...(bubbleGeometry("l", font, 1.1)!.attributes.aFold.array as Float32Array))).toBeLessThan(0.1);
+  });
 });

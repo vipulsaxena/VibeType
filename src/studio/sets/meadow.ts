@@ -78,7 +78,7 @@ if (vRnd.y > 0.985) diffuseColor.rgb = mix(diffuseColor.rgb, uLit, smoothstep(0.
 
 /** A field of long grass in the backdrop colour. Every gust runs through it. */
 export function meadow(shot: Shot): Set {
-  const { S, floor, far, light } = shot, { root, haze } = palette(S.backdrop);
+  const { S, floor, far } = shot, { root, haze } = palette(S.backdrop);
   const soil = new THREE.Mesh(new THREE.PlaneGeometry(far * 2, far * 2), new THREE.ShaderMaterial({
     uniforms: { uRoot: { value: root }, uHaze: { value: haze } },
     vertexShader: "varying vec3 w; void main(){ w = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }",
@@ -88,6 +88,6 @@ export function meadow(shot: Shot): Set {
   soil.position.y = floor;
   soil.layers.set(FX_LAYER);
   const g = new THREE.Group();
-  g.add(sky(S.backdrop, light, far), soil, grass(shot));
+  g.add(sky(shot, 0), soil, grass(shot));
   return { object: g };
 }

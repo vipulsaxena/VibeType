@@ -1,16 +1,17 @@
 import * as THREE from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { FX_LAYER } from "../materials/fur";
 import type { StyleId } from "../materials/styles";
-import { RATIOS, type Scene } from "../scene/state";
+import { PLACES, RATIOS, type Scene } from "../scene/state";
 import { setWind, windPace, AIR } from "../materials/wind";
 import { drift, floaters } from "../studio/air";
 import { makeStudio, RIGS } from "../studio/lights";
-import { outside, SETS, type Set as Place } from "../studio/sets";
+import { fitted, outside, SETS, type Set as Place } from "../studio/sets";
 import { Still } from "../studio/still";
-import { $, phone, say } from "./dom";
+import { $, calm, phone, say } from "./dom";
+import { Swell } from "./swell";
 
 const LIVE_SAMPLES = phone ? 40 : 64;
+const MOST = phone ? 1.6e6 : 3.6e6; // pixels drawn live, at most
 const BLEND = 0.3; // how much a new frame counts while things move
 const REST = 90_000; // ms without a hand on it before the air rests, to save power
 
@@ -20,7 +21,7 @@ export function clearGroup(g: THREE.Object3D) {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     if (!m.geometry.userData.cached) m.geometry.dispose();
-    (m.material as THREE.Material).dispose();
+    for (const one of [m.material].flat()) one.dispose();
     (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose();
   });
   g.clear();
@@ -30,6 +31,7 @@ export function clearGroup(g: THREE.Object3D) {
 /** The studio: camera, key light, wall and renderer, and everything that frames or photographs the letters. */
 export class Stage {
   readonly word = new THREE.Group();
+  readonly swell = new Swell(this.word);
   private air = new THREE.Group();
   private view = $("#view");
   private canvas = $<HTMLCanvasElement>("#stage");
@@ -37,7 +39,7 @@ export class Stage {
   private renderer: THREE.WebGLRenderer;
   private world = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(20, 1, 0.1, 200);
-  private controls: OrbitControls;
+  private target = new THREE.Vector3(); // what the camera looks at
   private key = new THREE.DirectionalLight("#ffffff", 2);
   private rim = new THREE.DirectionalLight("#ffffff", 2); // from behind, so letters stand off the set
   private place: Place | null = null;
@@ -57,17 +59,11 @@ export class Stage {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.setPixelRatio(1); // sizes below are real pixels
     camera.layers.enable(FX_LAYER);
-    camera.position.set(0.12, 0.06, 1);
-    const controls = this.controls = new OrbitControls(camera, this.canvas);
-    controls.enableDamping = false;
-    controls.minPolarAngle = 0.6; controls.maxPolarAngle = 2.1;
-    controls.minAzimuthAngle = -1.2; controls.maxAzimuthAngle = 1.2;
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
     key.shadow.normalBias = 0.012;
     world.add(key, key.target, rim, this.word, this.air);
     this.still = new Still(renderer, world, camera, key);
-    controls.addEventListener("change", () => this.still.reset());
   }
 
   private open() {
@@ -79,7 +75,7 @@ export class Stage {
   }
 
   // ── Moving air ──
-  private playing = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  private playing = !calm();
   private fresh = performance.now(); // when somebody last did something
   private last = 0;
   private slow = 0;
@@ -123,12 +119,14 @@ export class Stage {
     this.renderer.setAnimationLoop((now) => {
       if (this.busy) return;
       const { still } = this;
-      if (this.moving && performance.now() - this.fresh < REST) {
+      const blowing = this.moving && performance.now() - this.fresh < REST, swelling = this.swell.active;
+      if (blowing || swelling) {
         const dt = this.last ? now - this.last : 16;
         this.last = now;
+        if (swelling) this.swell.step(dt);
         this.keepUp(dt);
         const n = still.sample;
-        this.blow(this.moment + (Math.min(dt, 100) / 1000) * windPace(this.scene().wind));
+        if (blowing) this.blow(this.moment + (Math.min(dt, 100) / 1000) * windPace(this.scene().wind));
         still.live = BLEND;
         still.sample = n % 4096; // the last frames stay in: that is the motion blur
         still.step();
@@ -148,9 +146,11 @@ export class Stage {
   }
   /** Tests draw the frames themselves. */
   draw(samples: number) { for (let i = 0; i < samples; i++) this.still.step(); }
-  onOrbit(f: () => void) { this.controls.addEventListener("change", f); }
+  /** Height of the picture on screen, for hands that move it. */
+  get tall() { return this.shown; }
+  private shown = 1;
 
-  /** Fit the words to the picture, keeping the angle the person chose. */
+  /** Fit the words to the picture. */
   frame(hair: number, first: StyleId) {
     const { word, air, span } = this, S = this.scene();
     word.updateMatrixWorld(true);
@@ -160,44 +160,53 @@ export class Stage {
     word.children.forEach((o) => { o.position.x -= c.x; o.position.y -= c.y; });
     span.set(box.max.x - box.min.x + hair * 2, box.max.y - box.min.y + hair * 2);
     this.radius = span.length() / 2 + 0.3;
+    this.version++;
     clearGroup(air);
-    if (S.floating) air.add(...floaters(S, span, first));
+    if (S.floating && S.set !== "relief") air.add(...floaters(S, span, first));
     this.blow();
     this.fit();
   }
 
   fit() {
-    const { camera, controls, span, still } = this, S = this.scene();
+    const { camera, span, still, target } = this, S = this.scene();
     camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(12 / S.lens)); // full-frame, 24 mm tall
     const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const d = Math.max(span.y / 2 / t, span.x / 2 / (t * camera.aspect)) * (outside(S) ? 1.14 : S.floating ? 1.05 : 1.02) + 0.25;
-    still.focus = d - 0.12;
-    still.aperture = S.blur * 0.04 * d;
-    const dir = camera.position.clone().sub(controls.target).normalize();
-    controls.target.set(0, outside(S) ? -span.y * 0.045 : 0, 0); // room for the ground beneath them
-    camera.position.copy(dir.multiplyScalar(d)).add(controls.target);
-    controls.minDistance = d * 0.3; controls.maxDistance = d * 1.6;
-    camera.near = d * 0.05; camera.far = d + 80;
+    this.home = d;
+    const away = d / S.zoom, turn = THREE.MathUtils.degToRad(S.turn), tilt = THREE.MathUtils.degToRad(outside(S) ? Math.max(1.5, S.tilt) : S.tilt); // outside, never from under the ground
+    still.focus = Math.max(0.2, away - 0.12 + S.focus * this.radius);
+    still.aperture = S.blur * 0.055 * away;
+    const back = new THREE.Vector3(Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), Math.cos(turn) * Math.cos(tilt));
+    camera.position.copy(back);
+    camera.lookAt(0, 0, 0);
+    target.set(0, outside(S) ? -span.y * 0.045 : 0, 0); // room for the ground beneath them
+    target.addScaledVector(new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), S.panX * d * t).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion), S.panY * d * t);
+    camera.position.multiplyScalar(away).add(target);
+    if (outside(S)) camera.position.y = Math.max(camera.position.y, 0.12 - span.y / 2);
+    camera.near = away * 0.05; camera.far = d + 80;
     camera.updateProjectionMatrix();
-    controls.update();
+    camera.updateMatrixWorld();
     this.light();
   }
 
   light() {
     const { key, rim, still, world, radius } = this, S = this.scene();
     const rig = RIGS[S.light];
-    const id = [S.light, S.backdrop, outside(S)].join();
+    const around = S.set === "sky" ? "air" : outside(S) ? "ground" : "room", id = [S.light, S.backdrop, around].join();
     if (this.env?.id !== id) {
       this.env?.map.dispose();
-      this.env = { id, map: makeStudio(this.renderer, S.light, S.backdrop, outside(S)) };
+      this.env = { id, map: makeStudio(this.renderer, S.light, S.backdrop, around) };
     }
     world.environment = this.env.map;
     const a = THREE.MathUtils.degToRad(-S.lightAngle);
     world.environmentRotation.set(0, a * 0.6, 0);
     key.color.set(rig.key);
-    key.intensity = rig.keyPower;
+    still.keyPower = rig.keyPower;
+    still.room = S.light === "strips" ? 0.3 : 0.55;
+    still.develop.look = S.look;
+    world.environmentIntensity = 0.86; // the rest of the room's light arrives as shadows do, from every side
     rim.color.set(rig.rim);
-    rim.intensity = rig.rimPower;
+    rim.intensity = rig.rimPower * 0.45; // a thin line of light: more of it glitters on every crease of a seam
     rim.position.set(-Math.sin(a) * 6 - 1.5, 4, -6);
     const reach = radius + 6;
     still.keyHome.set(Math.sin(a) * 0.75, 0.75, 1).normalize().multiplyScalar(reach);
@@ -211,38 +220,63 @@ export class Stage {
 
   /** Build the set around the letters, when something about it changed. */
   private dress(light: THREE.Vector2) {
-    const S = this.scene(), { camera, controls, span, world } = this;
-    const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.distanceTo(controls.target) * camera.aspect;
-    const down = THREE.MathUtils.degToRad(camera.fov / 2) + 0.06, front = camera.position.length() - (camera.position.y + span.y / 2) / Math.tan(down);
-    const id = [S.set, S.backdrop, S.seed, S.lightAngle, span.x, span.y, half].map((v) => (typeof v === "number" ? v.toFixed(2) : v)).join();
+    const S = this.scene(), { camera, span, world, home } = this;
+    if (this.busy && this.place) return; // a picture being saved shows the set exactly as it is on screen
+    const f = this.frameBox, { x: W, y: H } = this.pixels, seen = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), tall = seen * home;
+    // the scene goes on beyond the picture, to the edges of the window
+    const half = (tall * Math.max(f.x + f.w / 2, W - f.x - f.w / 2)) / (f.h / 2), high = (tall * Math.max(f.y + f.h / 2, H - f.y - f.h / 2)) / (f.h / 2);
+    // sets are built for the camera at its starting place, with enough around that for it to move
+    const down = Math.atan((seen * high) / tall) + 0.06, front = home * 1.08 - (0.06 * home + span.y / 2) / Math.tan(down);
+    const id = [S.set, S.backdrop, S.seed, S.lightAngle, S.windAngle > 90 || S.windAngle < -90 ? 1 : 0, fitted(S) ? this.version : 0, span.x, span.y, half, high].map((v) => (typeof v === "number" ? v.toFixed(2) : v)).join();
     if (id === this.placeId) return;
     this.placeId = id;
     if (this.place) { world.remove(this.place.object); clearGroup(this.place.object); this.place.object.userData.free?.(); }
-    this.place = SETS[S.set]({ S, floor: -span.y / 2, radius: this.radius, half, front, far: camera.far * 0.6, light, dense: phone ? 0.4 : 1 });
+    this.place = SETS[S.set]({ S, floor: -span.y / 2, radius: this.radius, span, letters: this.word.children, palette: PLACES[S.set].palette ?? [], half, high, seen, front, far: camera.far * 0.6, light, dense: phone ? 0.4 : 1 });
     this.place.resize?.(this.pixels.x, this.pixels.y);
     world.add(this.place.object);
+    this.still.ao.enabled = !this.place.sharp;
   }
 
+  /** How far the camera has to be for everything to fit. */
+  get away() { return this.home; }
+  private home = 1;
+  private version = 0; // counts how often the letters changed
   private pixels = new THREE.Vector2(1, 1);
-  private size(w: number, h: number, samples = 4) {
+  private frameBox = { x: 0, y: 0, w: 1, h: 1 };
+  private size(w: number, h: number, samples = 4, frame = { x: 0, y: 0, w, h }) {
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
+    this.camera.aspect = frame.w / frame.h;
     this.pixels.set(w, h);
-    this.still.setSize(w, h, samples);
+    this.frameBox = frame;
+    this.still.setSize(w, h, samples, frame);
     this.place?.resize?.(w, h);
     this.fit();
   }
 
   resize() {
     if (this.busy) return;
-    const { view, canvas } = this;
-    const dpr = Math.min(devicePixelRatio, 2) * this.sharp;
-    // what you see is the finished format
-    const [a, b] = RATIOS[this.scene().ratio], small = view.clientWidth < 500;
-    // the picture gets all the room, less a margin and the line beneath it
-    const k = Math.min((view.clientWidth - (small ? 32 : 64)) / a, (view.clientHeight - (small ? 72 : 112)) / b);
-    canvas.style.width = `${a * k}px`; canvas.style.height = `${b * k}px`;
-    this.size(Math.max(2, Math.round(a * k * dpr)), Math.max(2, Math.round(b * k * dpr)));
+    // the scene fills the window. The picture is the part of it that the panel leaves free, in the chosen format
+    const { view, canvas } = this, W = view.clientWidth, H = view.clientHeight, free = this.free();
+    const [a, b] = RATIOS[this.scene().ratio], k = Math.min((free.r - free.l) / a, (free.b - free.t) / b);
+    const box = { w: a * k, h: b * k, x: (free.l + free.r - a * k) / 2, y: (free.t + free.b - b * k) / 2 };
+    const dpr = Math.min(devicePixelRatio, 2, Math.sqrt(MOST / (W * H))) * this.sharp, px = (v: number) => Math.max(2, Math.round(v * dpr));
+    canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
+    Object.assign($("#crop").style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
+    this.shown = box.h;
+    this.size(px(W), px(H), 4, { x: box.x * dpr, y: box.y * dpr, w: box.w * dpr, h: box.h * dpr });
+  }
+  /** What the panel leaves free of the window. */
+  private free() {
+    const v = this.view.getBoundingClientRect(), p = $("#panel").getBoundingClientRect(), beside = p.left > v.left + v.width * 0.4;
+    return { l: 0, t: 0, r: beside ? p.left - v.left : v.width, b: beside || p.top <= v.top ? v.height : Math.min(v.height, p.top - v.top) };
+  }
+  /** While the camera is in hand: the edges of the picture, and its thirds to compose by. */
+  framing() { const c = $("#crop"); c.classList.remove("show"); c.classList.add("hold"); clearTimeout(this.held); this.held = window.setTimeout(() => c.classList.remove("hold"), 700); }
+  private held = 0;
+  /** Show for a moment which part will be saved. */
+  showCrop() {
+    const c = $("#crop");
+    c.classList.remove("show"); void c.offsetWidth; c.classList.add("show");
   }
 
   /** Pixel size of the saved picture. */
@@ -255,9 +289,10 @@ export class Stage {
   async picture(w: number, h: number, samples: number, clear = false, told: (done: number) => void = () => {}): Promise<Blob> {
     const { still } = this;
     this.busy = true;
+    this.swell.finish();
     still.live = 0;
     still.glowing = !clear;
-    still.ao.enabled = !clear; // occlusion is composited over the backdrop, so it needs one
+    still.ao.enabled = !clear && !this.place?.sharp; // occlusion is composited over the backdrop, so it needs one
     if (clear) this.seeThrough(true);
     try {
       this.size(w, h, 0);
@@ -271,7 +306,8 @@ export class Stage {
       return await new Promise<Blob>((ok, no) => this.canvas.toBlob((b) => (b ? ok(b) : no(new Error("no image"))), "image/png"));
     } finally { // also when it runs out of memory, or the live view would stay frozen
       if (this.place) this.place.object.visible = true;
-      still.ao.enabled = still.glowing = true;
+      still.ao.enabled = !this.place?.sharp;
+      still.glowing = true;
       if (clear) this.seeThrough(false);
       this.busy = false;
       this.resize();
@@ -293,6 +329,7 @@ export class Stage {
     const o = selected === null ? undefined : this.word.children.find((l) => l.userData.index === selected), corner = new THREE.Vector3();
     this.marker.hidden = !o;
     if (!o) return;
+    this.still.aim();
     const b = new THREE.Box3().setFromObject(o);
     let x0 = 1, x1 = -1, y0 = 1, y1 = -1;
     for (let i = 0; i < 8; i++) {
@@ -307,7 +344,7 @@ export class Stage {
   pick(clientX: number, clientY: number): number | null {
     const { canvas, camera } = this;
     const r = canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
-    camera.clearViewOffset();
+    this.still.aim();
     ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2), camera);
     // boxes, not triangles: quick, and forgiving on a phone
     let best: number | null = null, near = Infinity;

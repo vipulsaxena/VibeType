@@ -108,15 +108,15 @@ class LinkCurve extends THREE.Curve<THREE.Vector3> {
 let linkGeo: THREE.BufferGeometry | null = null;
 
 /** Links threaded through each other along the middle of every stroke. */
-export function chainLetter(char: string, font: Font, tint: string): THREE.Object3D {
+export function chainLetter(char: string, font: Font, tint: string, puff = 1.1): THREE.Object3D {
   if (!linkGeo) {
     linkGeo = new THREE.TubeGeometry(new LinkCurve(), 72, WIRE, 14, true);
     linkGeo.userData.cached = true;
   }
   const { paths, dots } = centreLines(char, font);
   const mats: THREE.Matrix4[] = [];
-  const pitch = LONG - 4 * WIRE; // each link just touches the inside of the next
-  const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), one = new THREE.Vector3(1, 1, 1);
+  const size = 0.72 + puff * 0.255, pitch = (LONG - 4 * WIRE) * size; // each link just touches the inside of the next
+  const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), one = new THREE.Vector3(size, size, size);
   for (const { pts, closed } of paths) {
     const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p.x, p.y, 0)), closed);
     curve.arcLengthDivisions = 600;
@@ -138,7 +138,7 @@ export function chainLetter(char: string, font: Font, tint: string): THREE.Objec
   links.castShadow = links.receiveShadow = true;
   group.add(links);
   for (const d of dots) {
-    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.095, 64, 48), mat);
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.095 * size, 64, 48), mat);
     bead.position.set(d.x, d.y, 0);
     bead.castShadow = bead.receiveShadow = true;
     group.add(bead);
