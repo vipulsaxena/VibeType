@@ -78,7 +78,7 @@ export function frost(shot: Shot): Set {
     looking = true;
     const was = renderer.getRenderTarget(), shadows = renderer.shadowMap.autoUpdate, clear = renderer.autoClear;
     renderer.shadowMap.autoUpdate = false;
-    turn = (turn + 2.4) % 6.283;
+    turn = scene.userData.live ? 0 : (turn + 2.4) % 6.283; // the frost holds still while the air moves
     panes.forEach((p) => { p.visible = false; ((p.children[0] as THREE.Mesh).material as THREE.ShaderMaterial).uniforms.uTurn.value = turn; });
     renderer.setRenderTarget(seen[0]);
     renderer.autoClear = true;

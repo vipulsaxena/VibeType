@@ -7,6 +7,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { FX_LAYER } from "../materials/fur";
 import { Develop } from "./develop";
+import { lens, thinShadow } from "./instant";
 
 const halton = (i: number, b: number) => {
   let f = 1, r = 0;
@@ -22,7 +23,8 @@ const nudge = (i: number): [number, number] => [tent(fract(0.5 + i * 0.754877666
 /**
  * Progressive renderer. Each sample nudges the camera by a fraction of a pixel and moves the
  * key light across its softbox; averaging them gives film-grade edges on single hairs and real
- * area-light shadows. Live view converges in under a second once nothing moves.
+ * area-light shadows. Live view converges in under a second once nothing moves. While something
+ * does, light and camera stay where they are and `instant.ts` stands in for the averaging.
  */
 export class Still {
   sample = 0;
@@ -57,6 +59,7 @@ export class Still {
     fragmentShader: "uniform sampler2D t, old; uniform float w; varying vec2 q; void main(){ vec4 c = texture2D(t, q); c.rgb = min(c.rgb, vec3(7.0)); gl_FragColor = w >= 1.0 ? c : mix(texture2D(old, q), c, w); }",
     depthTest: false, depthWrite: false, blending: THREE.NoBlending,
   }));
+  private lens = lens();
   keyHome: THREE.Vector3;
   aperture = 0; // lens radius in scene units
   focus = 1; // distance that stays sharp
@@ -73,6 +76,7 @@ export class Still {
   ) {
     this.keyHome = key.position.clone();
     this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) t.depthTexture = new THREE.DepthTexture(1, 1); // the lens needs to know how far things are
     this.composer.setPixelRatio(1);
     this.composer.renderToScreen = false;
     this.composer.addPass(new RenderPass(scene, camera));
@@ -114,16 +118,19 @@ export class Still {
     const { renderer, camera, key } = this;
     const i = ++this.sample;
     // clear things let most light through: they cast a shadow in one sample out of four
-    this.scene.traverse((o) => { if (o.userData.clear) o.castShadow = i % 4 === 0; });
+    this.scene.traverse((o) => { if (o.userData.clear) { o.castShadow = this.live > 0 || i % 4 === 0; o.customDepthMaterial = this.live ? thinShadow : undefined; } });
+    this.scene.userData.live = this.live > 0;
     const first = i === 1 || this.live > 0, dome = !first && i % 3 === 0;
     this.even.intensity = first ? this.room * 0.62 : 0;
     key.intensity = first ? this.keyPower : dome ? this.room * 3 : this.keyPower * 1.5;
-    if (i === 1) {
+    const cam = key.shadow.camera;
+    key.shadow.radius = this.live ? (1.5 / this.keyHome.length()) * (cam.far - cam.near) / (cam.right - cam.left) : 0; // the softbox, as wide as the averaged one looks
+    if (first) {
       this.aim();
       key.position.copy(this.keyHome);
     } else {
       this.aim(...nudge(i));
-      const a = halton(i, 5) * Math.PI * 2, r = Math.sqrt(halton(i, 7)) * (this.live ? 0.7 : 2.1); // width of the softbox; narrower while moving, so shadows hold still
+      const a = halton(i, 5) * Math.PI * 2, r = Math.sqrt(halton(i, 7)) * 2.1; // width of the softbox
       key.position.copy(this.keyHome).add(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r * 0.6, Math.sin(a) * r * 0.6));
       if (dome) {
         const n = i / 3, t = fract(n * 0.7548776662) * Math.PI * 2, s = Math.sqrt(fract(n * 0.5698402910)), up = Math.sqrt(1 - s * s);
@@ -133,7 +140,7 @@ export class Still {
       }
     }
     const home = camera.position.clone();
-    if (this.aperture && i > 1) {
+    if (this.aperture && !first) {
       // slide the camera across its own lens while the focal plane stays put
       const a = halton(i, 11) * Math.PI * 2, r = Math.sqrt(halton(i, 13)) * this.aperture;
       const lx = Math.cos(a) * r, ly = Math.sin(a) * r;
@@ -142,17 +149,24 @@ export class Still {
       this.aim(nx - lx * px, ny + ly * px);
       camera.translateX(lx); camera.translateY(ly);
     }
+    const seen = this.composer.readBuffer; // where the scene is drawn, with its depth
     this.composer.render();
     camera.position.copy(home);
     if (dome) key.color.copy(this.keyColor);
 
-    const mat = this.add.material as THREE.ShaderMaterial;
+    const add = this.live ? this.lens : this.add, mat = add.material as THREE.ShaderMaterial;
     mat.uniforms.t.value = this.composer.readBuffer.texture;
     mat.uniforms.w.value = Math.max(this.live, 1 / i); // running average: old + (new − old) / i
     [this.sum, this.last] = [this.last, this.sum];
     mat.uniforms.old.value = this.last.texture;
     renderer.setRenderTarget(this.sum);
-    this.add.render(renderer);
+    if (this.live) {
+      const u = mat.uniforms;
+      u.uDepth.value = seen.depthTexture; u.uSize.value.set(this.w, this.h);
+      u.uNear.value = camera.near; u.uFar.value = camera.far; u.uFocus.value = this.focus;
+      u.uOpen.value = (this.aperture * this.frame.h) / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / this.focus;
+    }
+    add.render(renderer);
     renderer.setRenderTarget(null);
     if (present) this.present();
   }
@@ -168,6 +182,6 @@ export class Still {
       from = this.glow;
     }
     this.out.render(this.renderer, this.print, from, 0, false);
-    this.develop.render(this.renderer, this.print.texture, this.w, this.h, this.frame, !this.glowing, this.live ? this.sample % 97 : 0);
+    this.develop.render(this.renderer, this.print.texture, this.w, this.h, this.frame, !this.glowing);
   }
 }

@@ -14,7 +14,7 @@ const FRAG = /* glsl */ `
 uniform sampler2D t;
 uniform vec4 uFrame;   // the picture within the canvas, in pixels from the bottom left
 uniform vec2 uSize;
-uniform float uSharpen, uVignette, uGrain, uContrast, uLift, uFringe, uTone, uSeed;
+uniform float uSharpen, uVignette, uGrain, uContrast, uLift, uFringe, uTone;
 varying vec2 q;
 float hash(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 vec3 at(vec2 p) { return texture2D(t, p).rgb; }
@@ -38,7 +38,7 @@ void main() {
   // grain has the size it has on film, whatever the size of the file. Strongest in the middle tones
   vec2 g = (gl_FragCoord.xy - uFrame.xy) / max(1.0, uFrame.w / 1300.0), i = floor(g), f = fract(g);
   f = f * f * (3.0 - 2.0 * f);
-  float fine = mix(mix(hash(vec3(i, uSeed)), hash(vec3(i + vec2(1, 0), uSeed)), f.x), mix(hash(vec3(i + vec2(0, 1), uSeed)), hash(vec3(i + vec2(1, 1), uSeed)), f.x), f.y);
+  float fine = mix(mix(hash(vec3(i, 0.0)), hash(vec3(i + vec2(1, 0), 0.0)), f.x), mix(hash(vec3(i + vec2(0, 1), 0.0)), hash(vec3(i + vec2(1, 1), 0.0)), f.x), f.y);
   c += (fine - 0.5) * uGrain * (0.35 + 2.6 * l * (1.0 - l));
   gl_FragColor = vec4(c + (hash(vec3(gl_FragCoord.xy, 7.0)) - 0.5) / 255.0, own.a); // the last bit keeps soft gradients from banding
 }`;
@@ -46,19 +46,19 @@ void main() {
 export class Develop {
   look: LookId = "editorial";
   private quad = new FullScreenQuad(new THREE.ShaderMaterial({
-    uniforms: { t: { value: null }, uFrame: { value: new THREE.Vector4() }, uSize: { value: new THREE.Vector2() }, ...Object.fromEntries(["uSharpen", "uVignette", "uGrain", "uContrast", "uLift", "uFringe", "uTone", "uSeed"].map((n) => [n, { value: 0 }])) },
+    uniforms: { t: { value: null }, uFrame: { value: new THREE.Vector4() }, uSize: { value: new THREE.Vector2() }, ...Object.fromEntries(["uSharpen", "uVignette", "uGrain", "uContrast", "uLift", "uFringe", "uTone"].map((n) => [n, { value: 0 }])) },
     vertexShader: "varying vec2 q; void main(){ q = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: FRAG, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
   }));
   get glow() { return LOOKS[this.look].glow; }
 
   /** `bare` leaves a transparent picture as it is: whoever places it on a page finishes it there. */
-  render(renderer: THREE.WebGLRenderer, from: THREE.Texture, w: number, h: number, frame: { x: number; y: number; w: number; h: number }, bare: boolean, seed: number) {
+  render(renderer: THREE.WebGLRenderer, from: THREE.Texture, w: number, h: number, frame: { x: number; y: number; w: number; h: number }, bare: boolean) {
     const u = (this.quad.material as THREE.ShaderMaterial).uniforms, L = LOOKS[bare ? "clean" : this.look];
     u.t.value = from;
     u.uSize.value.set(w, h);
     u.uFrame.value.set(frame.x, h - frame.y - frame.h, frame.w, frame.h);
     u.uSharpen.value = bare ? 0 : L.sharpen; u.uVignette.value = L.vignette; u.uGrain.value = L.grain; u.uContrast.value = L.contrast;
-    u.uLift.value = L.lift; u.uFringe.value = L.fringe; u.uTone.value = L.tone; u.uSeed.value = seed;
+    u.uLift.value = L.lift; u.uFringe.value = L.fringe; u.uTone.value = L.tone;
     renderer.setRenderTarget(null);
     this.quad.render(renderer);
   }
