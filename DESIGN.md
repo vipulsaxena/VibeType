@@ -55,7 +55,7 @@ Values live in `src/ui/styles.css`.
 - A choice of another kind stands apart: One material or Mix is asked before which. Where a colour can be changed, the way back to its own is beside it, and only while it is needed.
 - The render engine is a two-way switch at the top left of the picture, in both views: it changes how the picture is made, not the picture. Without a second engine it is not shown.
 - Light and air share one plate: the same size, the same printed scale. The top of the light knob is in front of the letters, the bottom behind them. It has no end.
-- The mark is the name, Vibe.type, in ink. Nothing beside it. Only the browser tab, too small for a name, shows a v.
+- The mark is the name, Vibe.type, in ink. Nothing beside it. The app icon is the one place for a picture: “3D” in long red fur, rendered with the studio, inside a tile of liquid glass that is the icon’s own shape. The browser tab shows it cropped closer, so the letters stay large. It never appears inside the studio.
 - Touch targets are at least 44 px high. Focus is a 2 px ring with a 2 px offset.
 - Orange is never text, and never the only sign of a state: there is always a readout next to it.
 - One picture dissolves into the next when a tap changes it. What follows the hand never dissolves.

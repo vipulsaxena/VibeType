@@ -438,7 +438,9 @@ const queue = Object.entries(tests).filter(([name], i) => (parts > 1 ? i % parts
 await Promise.all(Array.from({ length: process.env.CI ? 1 : 2 }, async () => {
   for (let next; (next = queue.shift()); ) {
     const [name, run] = next, mine = [];
-    try { await run(opener(mine)); console.log(`✓ ${name}`); results.push(true); } catch (e) { console.error(`✗ ${name}\n${e.stack}`); results.push(false); }
+    try { await run(opener(mine)); console.log(`✓ ${name}`); results.push(true); } catch (e) { console.error(`✗ ${name}\n${e.stack}`); results.push(false);
+      if (process.env.GITHUB_ACTIONS) console.log(`::error title=${name.replace(/[,:]/g, " ")}::${e.stack.replace(/%/g, "%25").replace(/\r?\n/g, "%0A")}`); // shown with the check, readable without signing in
+    }
     await Promise.all(mine.map((c) => c.close()));
   }
 }));

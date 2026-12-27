@@ -109,6 +109,7 @@ In a browser both draw through WebGL 2, so Unity does not make the picture bette
 - **Video:** MP4, 1080 px on the short side, 30 frames a second. Film by hand for up to 20 s. Every frame is drawn again afterwards, so it is smooth from a slow phone too. Share opens the phone’s own share sheet
 - **Felt and forgiving:** small taps under the finger on touch devices, soft transitions, and a way on beside every error message. A failed video keeps its take
 - **Render engine:** Three.js or Unity, switched at the top left of the picture, with the same scene. Without the finished Unity engine the switch is hidden
+- **On the home screen:** it can be added as an app, with its own icon (`public/icon*.png`, `public/site.webmanifest`)
 - **Undo and redo:** 50 steps, with the two round keys, or Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z (Ctrl/Cmd+Y also goes forward)
 
 ## Tech stack
