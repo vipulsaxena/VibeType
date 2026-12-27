@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import "../ui/styles.css";
 import { Camera, VIEW_KEYS } from "../app/camera";
-import { $, phone, say } from "../app/dom";
+import { $, fail, phone, say } from "../app/dom";
 import { Store } from "../app/store";
 import { Word } from "../app/word";
 import type { StyleId } from "../materials/styles";
 import { FRONT, RATIOS, type Scene } from "../scene/state";
+import { feelKeys } from "../ui/haptics";
 import { buildPanel } from "../ui/panel";
 import { collect, type Letter, type Shape } from "./share";
 
@@ -94,8 +95,8 @@ shutter.onclick = async () => {
 
 const camera = new Camera(canvas, scene, (v) => void store.set(v), () => $("#crop").clientHeight, () => {});
 const key = (id: string, on: () => void) => { const b = $<HTMLButtonElement>(id); b.onclick = () => { on(); store.onSync(); }; return b; };
-const turning = key("#turn", () => { camera.moving = false; }), moving = key("#move", () => { camera.moving = true; }), front = key("#front", () => void store.set({ ...FRONT }));
-key("#closer", () => camera.zoom(1.2)); key("#further", () => camera.zoom(1 / 1.2));
+const turning = key("#turn", () => { camera.moving = false; }), moving = key("#move", () => { camera.moving = true; }), front = key("#front", () => camera.glide({ ...FRONT }));
+key("#closer", () => camera.step(1.25)); key("#further", () => camera.step(1 / 1.25));
 store.onSync = () => {
   panel.sync();
   turning.setAttribute("aria-pressed", String(!camera.moving)); moving.setAttribute("aria-pressed", String(camera.moving));
@@ -117,10 +118,11 @@ async function start() {
     await awake;
     player = p;
     say("");
-  } catch { return say("The Unity studio couldn’t be loaded. Reload the page to try again."); }
+  } catch { return fail("The Unity studio couldn’t be loaded.", { label: "Try again", run: () => location.reload() }); }
   await made;
   fresh = true;
   resize();
   document.documentElement.dataset.ready = "1";
 }
+feelKeys();
 void start();

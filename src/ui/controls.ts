@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { AIR, gustAt } from "../materials/wind";
 import type { Scene } from "../scene/state";
+import { notches } from "./haptics";
+import { reveal, settle } from "./motion";
 
 /** The parts every panel is made of. DESIGN.md says when to use which. */
 export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, kids: (Node | string)[] = []) => {
@@ -36,10 +38,17 @@ export class Controls {
   press(b: HTMLButtonElement, on: () => boolean) { this.follow(() => b.setAttribute("aria-pressed", String(on()))); return b; }
 
   /** Controls that would do nothing right now are not shown. One that is in use never vanishes under the hand. */
-  when<T extends HTMLElement>(n: T, on: () => boolean) { this.follow(() => { if (!n.contains(document.activeElement)) n.hidden = !on(); }); return n; }
+  when<T extends HTMLElement>(n: T, on: () => boolean) { this.follow(() => { const show = on(); if (show || !n.contains(document.activeElement)) reveal(n, show); }); return n; }
+
+  /** A row of keys of which one is down. */
+  row(columns: number, keys: [HTMLButtonElement, () => boolean][]) {
+    const g = grid(columns, ...keys.map(([b, on]) => this.press(b, on)));
+    this.follow(() => settle(g));
+    return g;
+  }
 
   choice<T extends string>(names: Record<T, string>, key: "layout" | "light" | "look" | "weather", columns: number) {
-    return grid(columns, ...(Object.keys(names) as T[]).map((id) => this.press(btn(names[id], () => this.set({ [key]: id } as Partial<Scene>)), () => (this.get()[key] as string) === id)));
+    return this.row(columns, (Object.keys(names) as T[]).map((id) => [btn(names[id], () => this.set({ [key]: id } as Partial<Scene>)), () => (this.get()[key] as string) === id]));
   }
 
   /** A value on a tuning scale. */
@@ -48,8 +57,8 @@ export class Controls {
   }
   slider(label: string, get: () => number, set: (v: number) => void, min: number, max: number, step: number, show = percent) {
     const i = el("input", { type: "range", min: String(min), max: String(max), step: String(step) });
-    const out = el("output");
-    i.oninput = () => set(Number(i.value));
+    const out = el("output"), felt = notches(20); // as many as the scale shows
+    i.oninput = () => { set(Number(i.value)); felt(((Number(i.value) - min) / (max - min)) * 20); };
     this.follow(() => { i.value = String(get()); out.textContent = show(get()).replace("-", "−"); i.setAttribute("aria-valuetext", out.textContent); });
     return el("label", { className: "dial" }, [label, i, out]);
   }
@@ -61,7 +70,8 @@ export class Controls {
     i.setAttribute("aria-label", "Light from");
     const dots = Array.from({ length: 9 }, (_, k) => { const d = el("i"); d.style.setProperty("--at", `${(k - 4) * 20}deg`); return d; });
     const k = el("div", { className: "turn knob" }, [...dots, cap, i]);
-    const turn = (deg: number) => this.set({ lightAngle: -Math.max(-LIMIT, Math.min(LIMIT, Math.round(deg))) }); // on screen, right is positive
+    const felt = notches(8);
+    const turn = (deg: number) => { felt(Math.max(-LIMIT, Math.min(LIMIT, deg)) / 20 + 4); void this.set({ lightAngle: -Math.max(-LIMIT, Math.min(LIMIT, Math.round(deg))) }); }; // on screen, right is positive
     i.oninput = () => turn(Number(i.value));
     const follow = (e: PointerEvent) => {
       const r = k.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = r.top + r.height / 2 - e.clientY;
@@ -91,8 +101,10 @@ export class Controls {
     const pad = el("div", { className: "turn" }, [canvas, puck, force, way]);
     force.oninput = () => this.set({ wind: Number(force.value) / 100 });
     way.oninput = () => this.set({ windAngle: Number(way.value) });
+    const felt = notches(6);
     const push = (e: PointerEvent) => {
       const r = pad.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = r.top + r.height / 2 - e.clientY, far = Math.min(1, Math.hypot(x, y) / REACH);
+      felt(far * 6);
       if (far < 0.12) this.set({ wind: 0 }); // the middle is still, and easy to hit
       else this.set({ wind: Math.round(far * 100) / 100, windAngle: Math.round(Math.atan2(y, x) * 180 / Math.PI) });
     };

@@ -72,7 +72,7 @@ const tests = {
   },
   async "gives every material its own dials"(open) {
     const { page, trouble } = await open(scene({ mix: ["cereal"] }));
-    const dials = () => page.evaluate(() => [...document.querySelectorAll("#panel > section .dial")].filter((d) => !d.hidden).map((d) => d.firstChild.textContent));
+    const dials = () => page.evaluate(() => [...document.querySelectorAll("#panel > section .dial")].filter((d) => !d.hidden && !d.inert).map((d) => d.firstChild.textContent));
     const count = async (...names) => { const has = await dials(); return names.map((n) => has.includes(n)); };
     assert.deepEqual(await count("Cereal size", "Cereal amount", "Inflate", "Fur length"), [true, true, false, false]);
     assert.ok(await rests(page));
@@ -107,8 +107,8 @@ const tests = {
     await page.mouse.wheel(0, -400);
     await page.waitForFunction(() => parseFloat(document.querySelector("#zoomed").textContent) > 1.5);
     await page.click("#front");
+    await page.waitForFunction(() => document.querySelector("#front").hidden);
     assert.deepEqual(await view(), [7, 3.5, 1, 0]);
-    assert.ok(!(await page.isVisible("#front")));
     assert.deepEqual(trouble, []);
   },
   async "puts a mix together"(open) {
@@ -134,13 +134,50 @@ const tests = {
     assert.ok(await rests(page), "a paused picture sharpens and then stops drawing");
     await page.focus('[aria-label="Wind strength"]');
     await page.keyboard.press("Home");
-    assert.ok(!(await page.isVisible("#play")), "nothing to play when the air is still");
+    await page.waitForSelector("#play", { state: "hidden" }); // nothing to play when the air is still
     assert.deepEqual(trouble, []);
   },
   async "is still for people who ask for less motion"(open) {
     const { page } = await open(scene({ wind: 0.5 }), { reducedMotion: "reduce" });
     assert.equal(await page.getAttribute("#play", "aria-label"), "Play");
     assert.ok(await rests(page));
+  },
+  async "says what went wrong, and offers the way on"(open) {
+    const said = (p) => p.evaluate(() => (document.querySelector("#status").dataset.is === "wrong" ? document.querySelector("#wrong").textContent : ""));
+    const { page: sent } = await open("#not-a-scene");
+    assert.match(await said(sent), /link is damaged/);
+    await press(sent, "Dismiss");
+    assert.equal(await said(sent), "");
+    await sent.close(); // the scene it falls back on is heavy to draw
+    const { page, trouble } = await open(scene({}));
+    await page.fill("textarea", "");
+    await press(page, "Take picture");
+    assert.match(await said(page), /Type something/);
+    await page.fill("textarea", "l");
+    await page.waitForFunction(() => document.querySelector("#status").dataset.is !== "wrong");
+    await page.fill("textarea", "l語");
+    await page.waitForFunction(() => document.querySelector("#wrong").textContent.includes("語"));
+    assert.equal(await page.textContent("#fix"), "Use my font");
+    await page.setInputFiles("#font", { name: "broken.ttf", mimeType: "font/ttf", buffer: Buffer.from("no font") });
+    await page.waitForFunction(() => document.querySelector("#wrong").textContent.includes("broken.ttf"));
+    await page.fill("textarea", "l");
+    await page.evaluate(() => { const was = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function (ok) { HTMLCanvasElement.prototype.toBlob = was; ok(null); }; });
+    await press(page, "Take picture");
+    await page.waitForFunction(() => document.querySelector("#wrong").textContent.includes("memory"));
+    const file = page.waitForEvent("download");
+    await page.click("#fix");
+    await file;
+    assert.match(await page.textContent("#about"), /^\d+ × 256, /);
+    assert.deepEqual(trouble, []);
+  },
+  async "is felt on a phone"(open) {
+    const { page, trouble } = await open(scene({}), { viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true });
+    await page.evaluate(() => { window.felt = []; navigator.vibrate = (p) => { window.felt.push(p); return true; }; });
+    await page.tap('[aria-label="Glass"]');
+    assert.equal(await page.evaluate(() => window.felt.length), 1, "a key is felt once");
+    await page.evaluate(() => { const i = document.querySelector(".dial:not([hidden]) input"); for (const v of [0.4, 0.41, 0.42]) { i.value = v; i.dispatchEvent(new Event("input")); } });
+    assert.equal(await page.evaluate(() => window.felt.length), 1, "a scale is felt at its marks, not in between");
+    assert.deepEqual(trouble, []);
   },
   async "films a move and hands over a video"(open) {
     const { page, trouble } = await open(scene({ ratio: "1:1" }), { viewport: { width: 700, height: 420 } });
@@ -159,7 +196,7 @@ const tests = {
     assert.ok(await rests(page));
     const before = await look();
     await press(page, "Snow");
-    assert.ok(await page.isVisible("#play"));
+    await page.waitForSelector("#play");
     await press(page, "Pause");
     assert.ok(await rests(page));
     assert.notEqual(await look(), before);
@@ -195,7 +232,8 @@ const tests = {
 };
 
 // Two at a time, and pages are closed when their test is over: each one draws without a graphics card, and would starve the others
-const queue = Object.entries(tests), results = [];
+const only = process.argv[2]; // part of a name: runs just those
+const queue = Object.entries(tests).filter(([name]) => !only || name.includes(only)), results = [];
 await Promise.all(Array.from({ length: 2 }, async () => {
   for (let next; (next = queue.shift()); ) {
     const [name, run] = next, mine = [];

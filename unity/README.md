@@ -16,7 +16,7 @@ It is then built on every change on `main` and appears at `https://vipulsaxena.g
 
 ## What is in it
 
-- **Now:** foil, printed and bubble letters, chrome, glass (clear, but it does not bend light yet), toppings, the four lights, the wall, the whole camera, and the three finishes.
+- **Now:** foil, printed and bubble letters, chrome, glass (clear, but it does not bend light yet), the four lights, the wall, the whole camera, and the three finishes.
 - **Not yet:** fur, plush, yarn, cereal, sprinkles, crystal, chain, mixing them, moving air and the other places.
 
 ## How it works

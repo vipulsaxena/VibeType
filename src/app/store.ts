@@ -7,6 +7,8 @@ const BURST = 800; // ms: one drag or one burst of typing is one step back
 /** The scene being edited: the only place it changes, so undo and remembering live here too. */
 export class Store {
   scene: Scene;
+  /** The address held a scene that could not be read. */
+  readonly damaged: boolean;
   selected: number | null = null;
   /** Redraw what a change touched. */
   onChange: (changed: (keyof Scene)[]) => Promise<void> | void = () => {};
@@ -18,7 +20,9 @@ export class Store {
 
   /** `fresh` ignores the link and the remembered scene: tests start from the same picture every time. */
   constructor(private fresh: boolean) {
-    this.scene = (fresh ? null : decode(location.hash.slice(1)) ?? this.remembered()) ?? structuredClone(DEFAULT);
+    const link = fresh ? "" : location.hash.slice(1), sent = link ? decode(link) : null;
+    this.damaged = !!link && !sent;
+    this.scene = (fresh ? null : sent ?? this.remembered()) ?? structuredClone(DEFAULT);
   }
 
   set(patch: Partial<Scene>) {

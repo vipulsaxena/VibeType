@@ -1,13 +1,55 @@
+import { feel } from "../ui/haptics";
+import { shake } from "../ui/motion";
+
 export const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 
-/** The one line under the picture: what is happening, or what to do next. */
-export const say = (text: string) => { $("#status").textContent = text; };
+let leaving = 0, about = "";
+/** The one label over the picture: what is happening. Work that is over in a blink never shows. */
+export function say(text: string, now = false) {
+  const box = $("#status");
+  if (!text) { // stays readable while it fades. A problem stays until it is dealt with
+    if (box.dataset.is === "wrong") return;
+    delete box.dataset.is;
+    clearTimeout(leaving);
+    leaving = window.setTimeout(() => { $("#said").textContent = ""; }, 240);
+    return;
+  }
+  clearTimeout(leaving);
+  mended();
+  $("#said").textContent = text;
+  box.dataset.is = now || box.dataset.is === "now" ? "now" : "busy";
+}
 /** Say it for a few seconds, unless something newer has been said. */
 export function mention(text: string) {
-  say(text);
-  setTimeout(() => { if ($("#status").textContent === text) say(""); }, 4000);
+  say(text, true);
+  feel("success");
+  setTimeout(() => { if ($("#said").textContent === text) say(""); }, 4000);
+}
+
+export type Fix = { label: string; run: () => void };
+/** Something went wrong: what, and the way on as a key beside it. `what` names a problem that may solve itself. */
+export function fail(text: string, fix?: Fix, what = "") {
+  const box = $("#status"), said = $("#wrong"), known = box.dataset.is === "wrong" && said.textContent === text;
+  clearTimeout(leaving);
+  about = what;
+  $("#said").textContent = "";
+  said.textContent = text;
+  const key = $<HTMLButtonElement>("#fix");
+  key.hidden = !fix;
+  if (fix) { key.textContent = fix.label; key.onclick = () => { mended(); fix.run(); }; }
+  $("#dismiss").onclick = () => mended();
+  box.dataset.is = "wrong";
+  if (known) return; // still the same one: no need to insist
+  shake(box); feel("error");
+}
+/** The problem is gone. With a name, only that one. */
+export function mended(what?: string) {
+  const box = $("#status");
+  if (box.dataset.is !== "wrong" || (what !== undefined && what !== about)) return;
+  delete box.dataset.is;
+  leaving = window.setTimeout(() => { $("#wrong").textContent = ""; }, 240);
 }
 
 /** Has this person asked for less motion? */
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-export const phone = matchMedia("(pointer: coarse)").matches;
+export const phone = !!globalThis.matchMedia?.("(pointer: coarse)").matches; // unit tests have no window

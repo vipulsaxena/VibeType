@@ -8,7 +8,8 @@ import { makeStudio, RIGS } from "../studio/lights";
 import { fitted, outside, SETS, type Set as Place } from "../studio/sets";
 import { Still } from "../studio/still";
 import { expose, Weather } from "../studio/weather";
-import { $, calm, phone, say } from "./dom";
+import { dissolve } from "../ui/motion";
+import { $, calm, fail, phone } from "./dom";
 import { Swell } from "./swell";
 
 const LIVE_SAMPLES = phone ? 40 : 64;
@@ -67,12 +68,17 @@ export class Stage {
     key.shadow.normalBias = 0.012;
     world.add(key, key.target, rim, this.word, this.air, this.weather.object);
     this.still = new Still(renderer, world, camera, key);
+    this.canvas.addEventListener("webglcontextlost", () => {
+      renderer.setAnimationLoop(null);
+      fail("The device ran out of graphics memory. Your scene is safe.", { label: "Reload", run: () => location.reload() });
+    });
   }
 
   private open() {
     try { return new THREE.WebGLRenderer({ canvas: this.canvas, alpha: true, preserveDrawingBuffer: true }); }
     catch (e) {
-      say("This browser can’t draw 3D. Turn on hardware acceleration, or open VibeType in a current Chrome, Safari or Firefox.");
+      document.body.classList.add("dark-room"); // nothing else here would work
+      fail("This browser can’t draw 3D. Turn on hardware acceleration in its settings, or open VibeType in a current Chrome, Safari or Firefox.", { label: "Try again", run: () => location.reload() });
       throw e;
     }
   }
@@ -101,6 +107,9 @@ export class Stage {
     if (this.sharp < 1) { this.sharp = 1; this.resize(); }
     this.still.reset();
   }
+
+  /** The next picture is another one: let the one on screen turn into it. */
+  turnInto() { if (!this.manual && !this.busy) dissolve(this.canvas, $("#was")); }
 
   /** Something on stage changed in place: draw it again. */
   refresh() { this.still.reset(); }
@@ -290,8 +299,8 @@ export class Stage {
   }
 
   /** Pixel size of the saved picture. */
-  exportSize(): [number, number] {
-    const [a, b] = RATIOS[this.scene().ratio], k = Math.min(phone ? 2048 : 3840, this.renderer.capabilities.maxTextureSize) / Math.max(a, b);
+  exportSize(share = 1): [number, number] {
+    const [a, b] = RATIOS[this.scene().ratio], k = Math.min(phone ? 2048 : 3840, this.renderer.capabilities.maxTextureSize) * share / Math.max(a, b);
     return [Math.round(a * k), Math.round(b * k)];
   }
 
@@ -366,9 +375,12 @@ export class Stage {
     });
   }
 
+  private marked: number | null = null;
   /** Frame the letter being edited. It lies over the canvas and is not part of the picture, so it is never saved. */
   mark(selected: number | null) {
     const o = selected === null ? undefined : this.word.children.find((l) => l.userData.index === selected), corner = new THREE.Vector3();
+    this.marker.classList.toggle("glide", !this.marker.hidden && selected !== this.marked); // from one letter to the next
+    this.marked = selected;
     this.marker.hidden = !o;
     if (!o) return;
     this.still.aim();

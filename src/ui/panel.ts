@@ -3,7 +3,7 @@ import { MIXED } from "../materials/pack";
 import { PRINT_IDS, type PrintId } from "../materials/prints";
 import { BACKDROPS, mixFrom, mixWith, RATIOS, useMaterial, usePlace, type Layout, type LightId, type Scene, type SetId, type WeatherId } from "../scene/state";
 import type { LookId } from "../studio/develop";
-import { btn, Controls, el, grid, group, row } from "./controls";
+import { btn, Controls, el, group, row } from "./controls";
 const PICTURES = import.meta.glob<string>("./materials/*.webp", { eager: true, import: "default", query: "?url" });
 const SETS: Record<SetId, string> = { wall: "Wall", relief: "Padded", sky: "Sky", frost: "Frosted", silk: "Silk", water: "Water", meadow: "Meadow" };
 
@@ -48,6 +48,7 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
   // ── Text
   const text = el("textarea", { rows: 2, maxLength: 80, spellcheck: false });
   text.setAttribute("aria-label", "Your text");
+  text.placeholder = "Type something";
   text.oninput = () => h.set({ text: text.value });
   c.follow(() => { if (document.activeElement !== text) text.value = h.get().text; });
   root.append(text);
@@ -147,7 +148,7 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
     return b;
   }), back])], [where]);
 
-  section("Format", [grid(4, ...Object.keys(RATIOS).map((r) => c.press(btn(r, () => h.set({ ratio: r })), () => h.get().ratio === r)))]);
+  section("Format", [c.row(4, Object.keys(RATIOS).map((r) => [btn(r, () => h.set({ ratio: r })), () => h.get().ratio === r]))]);
 
   // ── Everything else
   const more = el("details", {}, [el("summary", { textContent: "Fine-tune" })]);
@@ -173,7 +174,7 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
     }));
   });
   section("One letter", [glyphs]);
-  const file = el("input", { type: "file", accept: ".ttf,.otf,.woff" });
+  const file = el("input", { type: "file", id: "font", accept: ".ttf,.otf,.woff" });
   file.onchange = () => { if (file.files?.[0]) h.font(file.files[0]); file.value = ""; };
   section("Font", [row(el("label", { className: "file" }, ["Use my font", file]))]);
   const clear = el("input", { type: "checkbox" });

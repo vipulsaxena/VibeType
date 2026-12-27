@@ -8,7 +8,8 @@ export type Move = "hand" | "orbit" | "push";
 /** What can change while filming. Letters are not rebuilt in a take. */
 const FILMED = [...VIEW_KEYS, "lightAngle", "wind", "windAngle", "focus", "blur", "lens", "weatherAmount"] as const;
 export type Shot = Pick<Scene, (typeof FILMED)[number] | "moment">;
-const FPS = 30, MOST = 20, LENGTH: Record<Move, number> = { hand: MOST, orbit: 8, push: 5 }; // seconds
+const FPS = 30, MOST = 20;
+export const LENGTH: Record<Move, number> = { hand: MOST, orbit: 8, push: 5 }; // seconds
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 /** Where the camera is on its own path, `t` seconds in. An orbit ends where it began, so it loops. */
@@ -57,6 +58,8 @@ export class Film {
     });
   }
   stop() { this.stopped = true; }
+  /** Seconds in the can. */
+  get length() { return this.take.length / FPS; }
 
   /** Draw the take and pack it as a video. Null when it was stopped half way. */
   async develop(told: (done: number) => void): Promise<Blob | null> {

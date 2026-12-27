@@ -9,7 +9,7 @@ import { rng } from "../scene/random";
 import { PLACES, RATIOS, type Scene } from "../scene/state";
 import { blockWeight, inflate, lockUp, outlines, pillowGeometry } from "../type/press";
 import { tallFont } from "../type/tall";
-import { phone, say } from "./dom";
+import { $, fail, mended, phone, say } from "./dom";
 import { clearGroup, type Stage } from "./stage";
 import type { Swell } from "./swell";
 
@@ -18,6 +18,7 @@ const packed = (s: StyleId) => s === "cereal" || s === "sprinkles" || s === "cry
 type Foil = { geo: THREE.BufferGeometry; x: number; y: number; scale: number };
 type Placed = { obj: THREE.Object3D; row: number; w: number; gap: number };
 const GROW = 0.05;
+const ANOTHER = () => $<HTMLInputElement>("#font").click();
 /** What one letter is made of. */
 export type Letter = { char: string; style: StyleId; color: string; print?: PrintId };
 
@@ -37,7 +38,7 @@ export class Word {
   /** Letters are kept and reused while only their position changes. */
   private kept = new Map<string, THREE.Object3D>();
 
-  constructor(private stage: Pick<Stage, "word" | "frame"> & { swell?: Swell; away?: number }, private scene: () => Scene, private manual: boolean) {}
+  constructor(private stage: Pick<Stage, "word" | "frame"> & { refresh?: () => void; swell?: Swell; away?: number }, private scene: () => Scene, private manual: boolean) {}
 
   private has(c: string) { return !!(this.given.data as unknown as { glyphs: Record<string, unknown> }).glyphs[c]; }
   private lines() { return this.scene().text.split("\n").map((l) => [...l.trimEnd()]).filter((l) => l.some((c) => c.trim())); }
@@ -66,7 +67,7 @@ export class Word {
       this.givenId = `${f.name}${f.size}${f.lastModified}`;
       await this.rebuild();
     } catch {
-      say(`${f.name} couldn’t be read. Try a .ttf or .otf file.`);
+      fail(`${f.name} couldn’t be read. A .ttf or .otf file works best.`, { label: "Choose another", run: ANOTHER });
     }
   }
 
@@ -227,8 +228,11 @@ export class Word {
     this.tune();
     this.tidy();
     const missing = [...new Set(rows.flat().filter((c) => c.trim() && !this.has(c)))];
-    say(missing.length ? `This font has no ${missing.join(" ")}. Add one that does with “Use my font”.` : "");
-    if (total) this.stage.frame(all.some((l) => l.style === "fur") ? this.hair() : 0, all[0].style);
+    say("");
+    if (missing.length) fail(`This font has no ${missing.join(" ")}. Your own font may have it.`, { label: "Use my font", run: ANOTHER }, "letters");
+    else mended("letters");
+    if (!total) this.stage.refresh?.(); // an empty stage is drawn too
+    else this.stage.frame(all.some((l) => l.style === "fur") ? this.hair() : 0, all[0].style);
     this.built = S.puff;
     if (easing) swell.release((n) => all[n]?.style, this.stage.away);
   }

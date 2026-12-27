@@ -1,6 +1,6 @@
 # VibeType
 
-An experimental 3D type studio in the browser. Type anything, build it out of real-looking materials, put it in a place made for it, light it, photograph it, save a picture ready for editorial or digital use.
+An experimental 3D type studio in the browser. Type anything, build it out of real-looking materials, put it in a place made for it, light it, photograph or film it, save a picture or a video ready for editorial or digital use.
 
 Live: https://vibetype.vipul-saxena01.workers.dev
 
@@ -40,7 +40,7 @@ The scene, the panel and the letter shapes are shared, so that different rendere
 | Approach | Where | State |
 | --- | --- | --- |
 | 1. Three.js with our own progressive renderer | `src/` | The main version, all features |
-| 2. Unity 6 (URP) for the web, at its own address | `unity/`, `src/unity/` | First version written, **never built or seen running**: it waits for a Unity licence. Five materials and the wall. See `unity/README.md` |
+| 2. Unity 6 (URP) for the web, at its own address | `unity/`, `src/unity/` | First version. It builds in GitHub Actions, but **nobody has judged its pictures yet**. Five materials and the wall. See `unity/README.md` |
 | 3. and further | – | Only if neither passes the quality gate |
 
 Unity is not better by itself: in a browser both draw through WebGL 2, and Unity's film-grade pipeline (HDRP) does not run there. The point is to find out.
@@ -60,7 +60,7 @@ Unity is not better by itself: in a browser both draw through WebGL 2, and Unity
   | Chain | Size and thickness of the links |
   | Cereal, sprinkles, crystal | Size of the pieces, and how many |
 
-- **Pours and loose pieces:** chocolate, milk, strawberry or honey over the letters, and pieces floating around them
+- **Weather:** mist, rain or snow, in any amount. It reaches every material and place: snow settles on what faces up, rain beads on smooth letters and darkens rough ones, and all of it follows the air
 - **Layouts:** stack, press (letters squeezed into a block), arc, wave and scatter. Letters grow taller when the format has room
 - **7 places,** each with its best colour and light, and open to any other colour:
 
@@ -76,11 +76,14 @@ Unity is not better by itself: in a browser both draw through WebGL 2, and Unity
 
 - **Air:** wind in any direction moves everything loose. Pause at the instant you like and save that
 - **Light:** studio, dramatic, neon or sunlit, turned around the letters by a knob. Metal and glass reflect it
-- **Camera:** drag to turn, two fingers or Move to pan, pinch or scroll to zoom, with thirds to compose by. Lens in mm, aperture in f-stops, focus nearer or further
+- **Loose pieces** can float around the letters
+- **Camera:** its controls lie on the picture, as on a phone. Drag to turn, two fingers or Move to pan, pinch or scroll to zoom, with thirds to compose by. Lens in mm, aperture in f-stops, focus nearer or further
 - **Finish:** clean, editorial or film: sharpening, contrast, vignette and grain that keep their size in any file
 - **Edge to edge:** the scene fills the window, on phone and desktop. The part that will be saved shows while you frame it
 - **Your own font:** TTF, OTF or WOFF, read in the browser and never uploaded
 - **Output:** PNG up to 3840 px on the long side (2048 px on touch devices), optionally with a transparent background; a link that carries the whole scene; a written image prompt
+- **Video:** MP4, 1080 px on the short side, 30 frames a second. Film by hand for up to 20 s, or let the camera orbit (it loops) or push in. Every frame is drawn again afterwards, so it is smooth from a slow phone too. Share opens the phone’s own share sheet
+- **Felt and forgiving:** small taps under the finger on touch devices, soft transitions, and a way on beside every error message. A failed video keeps its take
 - **Undo:** 50 steps, with the Undo key or Ctrl/Cmd+Z
 
 ## Tech stack
@@ -91,7 +94,9 @@ Unity is not better by itself: in a browser both draw through WebGL 2, and Unity
 | 3D | Three.js 0.170 on WebGL 2, with our own GLSL for fur, wind, grass, silk, water, sky, frosted glass, the progressive renderer and the finish |
 | Balloon simulation | Our own cloth solver in a Web Worker, meshed with Delaunator |
 | Fonts | opentype.js, loaded only when a font is uploaded |
+| Video | WebCodecs, packed into MP4 with Mediabunny (MPL-2.0), loaded only when a video is made |
 | Interface | Plain DOM and CSS, no framework |
+| Haptics | web-haptics (MIT), the same as on the owner’s portfolio |
 | Second renderer | Unity 6 (URP), C#, built by GameCI in GitHub Actions |
 | Checks | Vitest, Playwright on the built site, ESLint, GitHub Actions |
 | Hosting | Cloudflare Workers static assets, deployed with Wrangler |
@@ -109,7 +114,7 @@ text and settings ─► Scene (JSON) ─► letter shapes ─► material ─�
 2. **Each letter is built from its font outline.** Most materials use a distance field turned into a mesh. Bubble letters swell the same field until the holes fold shut. Balloons are a simulated sheet of foil. Yarn and chain follow centre lines. Anything that sticks out measures the gap in front of it first, so holes stay open.
 3. **The picture is developed like a long exposure.** `src/studio/still.ts` averages many slightly shifted renders, which gives clean edges, soft shadows from the lamp and from the whole room, and real lens blur. An exported picture averages 96 of them, or 160 with lens blur. Then drawing stops, to spare the battery.
 4. **While a hand is on Inflate** the letters are stretched on a soft spring (`src/app/swell.ts`). The exact shapes are built meanwhile, and start at the size the eye last saw, so nothing jumps. Density of fur and number of pieces change in place, without building anything.
-5. **While the air moves** it blends recent frames instead, which is motion blur, and draws fewer pixels on a device that cannot keep up.
+5. **While the air moves** each frame is finished by itself, with soft shadows and lens blur (`src/studio/instant.ts`), and blended with the last few, which is motion blur. So only what the air moves is seen moving. A device that cannot keep up draws fewer pixels.
 
 | Folder | Job |
 | --- | --- |
@@ -176,6 +181,8 @@ The share-image address in `index.html` is absolute. Change it if the site moves
 
 - The first seconds after a change are rough, because the picture is still being averaged.
 - Fur, glass and the meadow are the heaviest. A slow phone draws fewer pixels while the air moves.
+- Video needs a browser with WebCodecs. Finishing one takes longer than filming it on a slow device.
+- Haptics cannot be tested on a computer. On iPhone they rely on a trick of the library and may stop working.
 - Glass bends what is behind it, but does not throw coloured light patterns.
 
 ## Credits and licences

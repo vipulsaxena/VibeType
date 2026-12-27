@@ -1,4 +1,5 @@
 import { LIMITS, type Scene } from "../scene/state";
+import { calm } from "./dom";
 
 export type View = Pick<Scene, "turn" | "tilt" | "zoom" | "panX" | "panY">;
 export const VIEW_KEYS: (keyof View)[] = ["turn", "tilt", "zoom", "panX", "panY"];
@@ -17,6 +18,7 @@ export class Camera {
   constructor(canvas: HTMLElement, private get: () => Scene, private set: (v: Partial<View>) => void, /** height of the picture on screen */ private tall: () => number, tap: (x: number, y: number) => void) {
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     canvas.addEventListener("pointerdown", (e) => {
+      this.halt();
       canvas.setPointerCapture(e.pointerId);
       if (!this.at.size) this.travelled = 0; else this.travelled = 99; // a second finger is never a tap
       this.at.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -41,6 +43,7 @@ export class Camera {
     canvas.addEventListener("pointercancel", up);
     canvas.addEventListener("wheel", (e) => {
       e.preventDefault();
+      this.halt();
       this.zoom(Math.exp(-e.deltaY * (e.deltaMode ? 0.04 : e.ctrlKey ? 0.01 : 0.0014)));
     }, { passive: false });
     canvas.addEventListener("keydown", (e) => {
@@ -60,5 +63,23 @@ export class Camera {
   turn(across: number, up: number) { const S = this.get(); this.set({ turn: held("turn", S.turn + across), tilt: held("tilt", S.tilt + up) }); }
   /** What is under the finger stays under it. */
   move(dx: number, dy: number) { const S = this.get(), k = 2 / this.tall() / S.zoom; this.set({ panX: held("panX", S.panX - dx * k), panY: held("panY", S.panY + dy * k) }); }
+  private gliding = 0;
+  private goal: Partial<View> = {};
+  /** A key moves the camera as a hand would: it sets off at once and arrives softly. A hand on the picture takes over. */
+  glide(to: Partial<View>) {
+    this.halt();
+    this.goal = to;
+    if (calm()) return this.set(to);
+    const from = this.get(), keys = Object.keys(to) as (keyof View)[], t0 = performance.now();
+    const step = () => {
+      const t = Math.min(1, (performance.now() - t0) / 360), k = 1 - (1 - t) ** 3;
+      this.set(Object.fromEntries(keys.map((key) => [key, t === 1 ? to[key]! : from[key] + (to[key]! - from[key]) * k])));
+      this.gliding = t < 1 ? requestAnimationFrame(step) : 0;
+    };
+    this.gliding = requestAnimationFrame(step);
+  }
+  halt() { cancelAnimationFrame(this.gliding); this.gliding = 0; }
+  /** One step closer or further. Quick taps add up. */
+  step(by: number) { const at = this.gliding && this.goal.zoom ? this.goal.zoom : this.get().zoom; this.glide({ zoom: held("zoom", at * by) }); }
   zoom(by: number) { this.set({ zoom: held("zoom", this.get().zoom * by) }); }
 }
