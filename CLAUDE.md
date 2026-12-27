@@ -11,6 +11,7 @@ Anything else goes under "Fine-tune". A new material ships with tuned settings i
 Letters are built from the material, never textured with it, and must always be readable.
 
 Read `DESIGN.md` before touching the interface: it applies Dieter Rams' ten principles. Remove before adding.
+For any interface change or recommendation, also use the `dieter-rams` skill and the `design-mastery` plugin. Where they disagree with `DESIGN.md`, `DESIGN.md` wins.
 
 ## Map
 - `state.ts` the `Scene` JSON, tuned recipes, seeded random, scene links. Everything visible comes from `Scene`.

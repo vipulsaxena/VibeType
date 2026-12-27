@@ -45,6 +45,7 @@ Exact versions are in `package.json`.
 | `DESIGN.md` | Interface design: Dieter Rams' principles applied, tokens and rules |
 | `PROMPTS.md` | What to build next |
 | `.claude/skills/dieter-rams` | Design review skill for Claude Code, by [sethmblack](https://github.com/sethmblack/skill-dieter-rams) (MIT), renamed only |
+| `.claude/settings.json` | Turns on the [design-mastery](https://github.com/HermeticOrmus/design-mastery-claude-code) plugin for Claude Code (MIT), pinned to v1.2.0 |
 
 ## Hosting
 
