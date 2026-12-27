@@ -44,6 +44,7 @@ Exact versions are in `package.json`.
 | `CLAUDE.md` | File map, rules, and how to add a material |
 | `DESIGN.md` | Interface design: Dieter Rams' principles applied, tokens and rules |
 | `PROMPTS.md` | What to build next |
+| `.claude/skills/dieter-rams` | Design review skill for Claude Code, by [sethmblack](https://github.com/sethmblack/skill-dieter-rams) (MIT), renamed only |
 
 ## Hosting
 
