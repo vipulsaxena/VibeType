@@ -1,7 +1,9 @@
 import { COLORS, STYLE_IDS, type StyleId } from "../materials/styles";
 import { MIXED } from "../materials/pack";
-import { ASSORTED, BACKDROPS, INTERACTIONS, RATIOS, useMaterial, type Layout, type LightId, type Scene } from "../scene/state";
+import { ASSORTED, BACKDROPS, INTERACTIONS, RATIOS, useMaterial, type Layout, type LightId, type Scene, type SetId } from "../scene/state";
 import { btn, Controls, el, grid, group, row } from "./controls";
+const PICTURES = import.meta.glob<string>("./materials/*.webp", { eager: true, import: "default", query: "?url" });
+const SETS: Record<SetId, string> = { wall: "Wall", silk: "Silk", water: "Water", meadow: "Meadow" };
 
 export const STYLE_NAMES: Record<StyleId, string> = {
   fur: "Fur", plush: "Plush", balloon: "Balloon", chrome: "Chrome", glass: "Glass", pearl: "Pearl", chain: "Chain",
@@ -46,11 +48,18 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
     const i = h.selected(); if (i === null) return;
     h.set({ over: { ...h.get().over, [i]: { ...h.get().over[i], ...p } } });
   };
-  const mats = STYLE_IDS.map((id) => c.press(btn(STYLE_NAMES[id], () => {
+  /** A picture of the thing itself. Its name is read out, and shown beside the heading once chosen. */
+  const tile = (id: string, name: string, act: () => void) => {
+    const b = btn("", act, "tile");
+    b.title = name; b.setAttribute("aria-label", name);
+    b.append(el("img", { src: PICTURES[`./materials/${id}.webp`], alt: "", width: 48, height: 48 }));
+    return b;
+  };
+  const mats = STYLE_IDS.map((id) => c.press(tile(id, STYLE_NAMES[id], () => {
     if (h.selected() !== null) patchLetter({ style: id });
     else h.set(useMaterial([id], h.get()));
   }), () => { const i = h.selected(), m = h.get().mix; return i !== null ? h.resolved(i).style === id : m.length === 1 && m[0] === id; }));
-  const mixed = c.press(btn("Mixed", () => h.set(useMaterial(ASSORTED, h.get()))), () => h.selected() === null && h.get().mix.length > 1);
+  const mixed = c.press(tile("mixed", "Mixed", () => h.set(useMaterial(ASSORTED, h.get()))), () => h.selected() === null && h.get().mix.length > 1);
   c.follow(() => { mixed.disabled = h.selected() !== null; }); // one letter is one material
 
   const color = el("input", { type: "color", className: "swatch" });
@@ -79,30 +88,34 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
     reset.textContent = i === null ? "Use natural" : "Match the word";
     reset.hidden = i === null ? !h.get().tint : !h.get().over[i];
   });
-  const hint = el("p", { className: "hint" }), whole = btn("Whole word", () => h.select(null), "text");
+  const hint = el("output"), whole = btn("Whole word", () => h.select(null), "text");
   c.follow(() => {
     const i = h.selected();
     whole.hidden = i === null;
-    hint.textContent = i === null ? "Tap a letter to edit it alone" : `Editing “${h.resolved(i).char}”`;
+    if (h.count()) hint.textContent = i !== null ? `“${h.resolved(i).char}” in ${STYLE_NAMES[h.resolved(i).style].toLowerCase()}` : h.get().mix.length > 1 ? "Mixed" : STYLE_NAMES[h.get().mix[0]];
   });
-  section("Material", [grid(4, ...mats, mixed), el("div", { className: "line" }, [el("label", { textContent: "Colour", htmlFor: "colour" }), shown, reset, color])], [hint, whole]);
+  section("Material", [el("div", { className: "tiles" }, [...mats, mixed]), el("div", { className: "line" }, [el("label", { textContent: "Colour", htmlFor: "colour" }), shown, reset, color])], [hint, whole]);
   color.id = "colour";
 
-  section("Interaction", [grid(3, ...Object.entries(INTERACTIONS).map(([name, v]) => c.press(btn(name, () => h.set(v)), () => {
-    const S = h.get();
-    return v.drip ? S.drip > 0 && S.dripColor === v.dripColor : S.drip === 0 && v.floating > 0 === S.floating > 0;
-  }))), c.when(c.dial("Amount", "drip", 0.05, 1, 0.05), () => h.get().drip > 0)]);
+  // ── What is poured over them, or floats around them
+  const poured = el("output"), isOn = (v: (typeof INTERACTIONS)[string]) => { const S = h.get(); return v.drip ? S.drip > 0 && S.dripColor === v.dripColor : S.drip === 0 && v.floating > 0 === S.floating > 0; };
+  c.follow(() => { poured.textContent = Object.keys(INTERACTIONS).find((n) => isOn(INTERACTIONS[n])) ?? "Your own"; });
+  section("Topping", [el("div", { className: "chips" }, Object.entries(INTERACTIONS).map(([name, v]) => {
+    const b = c.press(btn("", () => h.set(v), `chip${v.drip ? "" : v.floating ? " loose" : " none"}`), () => isOn(v));
+    if (v.drip) b.style.background = v.dripColor;
+    b.title = name; b.setAttribute("aria-label", name);
+    return b;
+  })), c.when(c.dial("Amount", "drip", 0.05, 1, 0.05), () => h.get().drip > 0)], [poured]);
 
-  // ── Lighting: the lamp goes round the letters, so its control goes round too
-  const side = el("output");
-  section("Lighting", [el("div", { className: "lamp" }, [c.choice(LIGHTS, "light", 2), c.knob(side)])], [side]);
+  // ── Light and air: both have a direction, so both are instruments you turn or push
+  section("Light and air", [c.choice(LIGHTS, "light", 4), el("div", { className: "pair" }, [c.gauge("Light", (out) => c.knob(out)), c.gauge("Air", (out) => c.dish(out))])]);
 
   // ── Background
   const back = el("input", { type: "color", className: "swatch" });
   back.setAttribute("aria-label", "Any other colour");
   back.oninput = () => h.set({ backdrop: back.value });
   c.follow(() => { back.value = h.get().backdrop; const own = !Object.values(BACKDROPS).includes(back.value); back.classList.toggle("on", own); back.classList.toggle("many", !own); });
-  section("Background", [el("div", { className: "chips" }, [...Object.entries(BACKDROPS).map(([name, value]) => {
+  section("Background", [c.choice(SETS, "set", 4), el("div", { className: "chips" }, [...Object.entries(BACKDROPS).map(([name, value]) => {
     const b = c.press(btn("", () => h.set({ backdrop: value }), "chip"), () => h.get().backdrop === value);
     b.style.background = value; b.title = name;
     b.setAttribute("aria-label", name);
@@ -149,5 +162,5 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
   root.append(el("footer", {}, [save]));
 
   c.sync();
-  return c.sync;
+  return c;
 }

@@ -7,10 +7,10 @@ import type { LightId } from "../scene/state";
  * big soft sources, thin strips for edge lines, and dark gaps between them for contrast.
  */
 type Panel = [w: number, h: number, pos: [number, number, number], power: number, tint?: string];
-type Rig = { low: string; high: string; panels: Panel[]; flags: boolean; key: string; keyPower: number };
+type Rig = { low: string; high: string; panels: Panel[]; flags: boolean; key: string; keyPower: number; rim: string; rimPower: number };
 
 export const RIGS: Record<LightId, Rig> = {
-  softbox: { low: "#26241f", high: "#cfd6e0", flags: true, key: "#fffaf2", keyPower: 2.1, panels: [
+  softbox: { low: "#26241f", high: "#cfd6e0", flags: true, key: "#fffaf2", keyPower: 2.1, rim: "#e8f0ff", rimPower: 2.4, panels: [
     [11, 7, [-3, 12, 5], 7],                    // key, overhead
     [5, 11, [-13, 2, 5], 4, "#eaf1ff"],         // cool side box
     [1.3, 13, [12, 2, 7], 9, "#fff1e2"],        // warm strip, draws the edge line
@@ -19,29 +19,31 @@ export const RIGS: Record<LightId, Rig> = {
     [12, 5, [0, 5, -14], 3],                    // behind, for glass
     [15, 5, [1, 7, 15], 1.5, "#fffaf4"],        // broad front fill: lifts gold and fruit colours, sits above the dark flags
   ] },
-  strips: { low: "#121317", high: "#3a3d45", flags: false, key: "#ffffff", keyPower: 1.3, panels: [
+  strips: { low: "#121317", high: "#3a3d45", flags: false, key: "#ffffff", keyPower: 1.3, rim: "#ffffff", rimPower: 5, panels: [
     [1.2, 18, [-9, 0, 8], 13], [0.7, 18, [-12, 0, 3], 10], [1.2, 18, [9, 0, 8], 13], [0.6, 18, [13, 0, 2], 10],
     [16, 1.2, [0, 12, 4], 12], [7, 4, [0, 13, -4], 5], [14, 0.8, [0, -9, 8], 3],
   ] },
-  gels: { low: "#3a2068", high: "#4a6fb0", flags: false, key: "#ffd6ea", keyPower: 2.6, panels: [
+  gels: { low: "#3a2068", high: "#4a6fb0", flags: false, key: "#ffd6ea", keyPower: 2.6, rim: "#6f8cff", rimPower: 5, panels: [
     [5, 13, [-12, 2, 5], 20, "#4d7bff"], [5, 13, [12, 1, 5], 18, "#ff3d86"], [8, 4, [0, 12, 5], 6, "#fff3e6"],
     [14, 5, [0, 1, -14], 4, "#7fe0ff"], [8, 2, [0, -10, 7], 3, "#ff9a3d"],
   ] },
-  daylight: { low: "#9a958c", high: "#b9d3ee", flags: false, key: "#fff1d6", keyPower: 3.6, panels: [
+  daylight: { low: "#9a958c", high: "#b9d3ee", flags: false, key: "#fff1d6", keyPower: 3.6, rim: "#ffd9a0", rimPower: 4.5, panels: [
     [5, 5, [-6, 11, 8], 16, "#fff0d2"], [16, 9, [4, 12, -5], 3, "#dcebff"], [6, 10, [13, 3, 6], 2.4], [14, 4, [0, -10, 7], 1.6, "#fff0dd"],
   ] },
 };
 
-export function makeStudio(renderer: THREE.WebGLRenderer, id: LightId): THREE.Texture {
+/** The set is in the reflections too: indoors its colour bounces onto the letters from behind and below,
+ * outdoors they mirror a bright sky above a dark ground, with a clean horizon between them. */
+export function makeStudio(renderer: THREE.WebGLRenderer, id: LightId, backdrop: string, outside: boolean): THREE.Texture {
   const rig = RIGS[id];
   const s = new THREE.Scene();
   s.add(new THREE.Mesh(
     new THREE.SphereGeometry(30, 48, 32),
     new THREE.ShaderMaterial({
       side: THREE.BackSide,
-      uniforms: { a: { value: new THREE.Color(rig.low) }, b: { value: new THREE.Color(rig.high) } },
+      uniforms: { a: { value: new THREE.Color(rig.low) }, b: { value: new THREE.Color(rig.high) }, c: { value: new THREE.Color(backdrop) }, k: { value: 0.45 }, o: { value: outside ? 1 : 0 } },
       vertexShader: "varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-      fragmentShader: "uniform vec3 a, b; varying vec3 p; void main(){ gl_FragColor = vec4(mix(a, b, smoothstep(-0.35, 0.55, p.y + 0.12 * p.x)), 1.0); }",
+      fragmentShader: "uniform vec3 a, b, c; uniform float k, o; varying vec3 p; void main(){ vec3 room = mix(a, b, smoothstep(-0.35, 0.55, p.y + 0.12 * p.x)); float near = max(smoothstep(0.1, -0.7, p.z), smoothstep(0.0, -0.8, p.y) * 0.8); vec3 inside = mix(room, c, near * k), heaven = mix(mix(c, vec3(1.0), 0.55) * 1.25, c * 0.8, smoothstep(0.0, 0.7, p.y)), ground = mix(c * 0.16, c * 0.05, smoothstep(0.0, -0.5, p.y)); gl_FragColor = vec4(mix(inside, mix(ground, heaven, smoothstep(-0.03, 0.03, p.y)), o), 1.0); }",
     }),
   ));
   const panel = (w: number, h: number, pos: [number, number, number], power: number, tint = "#ffffff") => {

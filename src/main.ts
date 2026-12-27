@@ -12,15 +12,17 @@ const store = new Store(manual), scene = () => store.scene;
 const stage = new Stage(scene, manual), word = new Word(stage, scene, manual), output = new Output(stage, store, word);
 
 // ── What each change costs: relighting is instant, reframing nearly so, new letters take a moment ──
-const LIGHT = new Set<keyof Scene>(["light", "lightAngle", "backdrop"]), LENS = new Set<keyof Scene>(["lens", "blur"]);
+const LIGHT = new Set<keyof Scene>(["light", "lightAngle", "backdrop"]), AIR = new Set<keyof Scene>(["wind", "windAngle", "moment"]), LENS = new Set<keyof Scene>(["lens", "blur", "set"]);
 let wait = 0;
 const rebuild = async () => { await word.rebuild(); store.onSync(); };
 store.onChange = (keys) => {
+  if (manual && keys.includes("moment")) stage.blow(scene().moment);
   if (store.selected !== null && store.selected >= word.letters().length) store.selected = null;
   clearTimeout(wait);
   if (keys.includes("ratio")) stage.resize();
   let done: Promise<void> | undefined;
-  if (keys.every((k) => LIGHT.has(k))) stage.light();
+  if (keys.every((k) => AIR.has(k))) stage.blow();
+  else if (keys.every((k) => LIGHT.has(k))) stage.light();
   else if (keys.every((k) => LENS.has(k))) stage.fit();
   else if (keys.some((k) => k !== "ratio") || word.outgrown) {
     if (manual) done = rebuild();
@@ -30,7 +32,7 @@ store.onChange = (keys) => {
   return done;
 };
 
-const syncPanel = buildPanel($("#panel"), {
+const panel = buildPanel($("#panel"), {
   get: scene,
   set: (patch) => void store.set(patch),
   selected: () => store.selected,
@@ -44,9 +46,16 @@ const syncPanel = buildPanel($("#panel"), {
   undo: () => store.undo(),
   undoable: () => store.undoable,
 });
+// ── Moving air can be stopped at the instant that looks best; that instant is what gets saved ──
+const play = $<HTMLButtonElement>("#play");
+const playing = () => { play.hidden = !stage.windy; play.textContent = stage.moving ? "Pause" : "Play"; };
+play.onclick = () => stage.play(!stage.moving);
+stage.onPlay = playing;
+stage.onFrame = () => panel.frame();
 const mark = () => stage.mark(store.selected);
 store.onSync = () => {
-  syncPanel();
+  panel.sync();
+  playing();
   $("#slug").textContent = `${stage.exportSize().join(" × ")} px`; // the size the saved picture will have
   mark();
 };
@@ -66,6 +75,7 @@ addEventListener("keydown", (e) => {
   store.undo();
 });
 
+stage.blow(scene().moment);
 stage.resize();
 rebuild().then(() => {
   if (manual) Object.assign(window, { vibe: { set: (p: Partial<Scene>) => store.set(p), picture: stage.picture.bind(stage), draw: stage.draw.bind(stage) } });

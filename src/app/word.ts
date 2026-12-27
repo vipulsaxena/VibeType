@@ -181,7 +181,7 @@ export class Word {
           }
         }
         obj.userData.index = i;
-        // yarn and chain are not simulated: they only take the size the this.block gives them
+        // yarn and chain are not simulated: they only take the size the block gives them
         obj.scale.setScalar(pressed && (style === "yarn" || style === "chain") ? foil!.scale : 1);
         fresh.set(id, obj);
         placed.push({ obj, row: r, w: obj.userData.width, gap });
@@ -195,7 +195,7 @@ export class Word {
     else this.place(placed, rows.length);
     this.tidy();
     const missing = [...new Set(rows.flat().filter((c) => c.trim() && !this.has(c)))];
-    say(missing.length ? `This this.font has no ${missing.join(" ")}. Add one that does with “Use my this.font”.` : "");
+    say(missing.length ? `This font has no ${missing.join(" ")}. Add one that does with “Use my font”.` : "");
     if (total) this.stage.frame(all.some((l) => l.style === "fur") ? S.furLength : 0, all[0].style);
   }
 

@@ -6,7 +6,7 @@ Starting point was Yi's "Vibe text" concept (xiangyidesign.com/vibe-coding). Our
 Stack: Vite, TypeScript, Three.js 0.170, no framework. Deploys as static files (`npm run deploy`, Cloudflare Workers).
 
 ## Direction
-Quality over number of controls. Six inputs are always visible: text, material, interaction, lighting, background, format.
+Quality over number of controls. Six inputs are always visible: text, material, topping, light and air, background, format.
 Anything else goes under "Fine-tune". A new material ships with tuned settings in `TUNED` (`state.ts`), so it looks right in one tap.
 Letters are built from the material, never textured with it, and must always be readable.
 
@@ -19,9 +19,9 @@ Folders only import downwards: `app` and `ui` may use everything, `studio` and `
 - `app/` the running studio. `store.ts` the scene being edited, undo, remembering. `stage.ts` camera, framing, light, rendering, saving a picture, marking a letter. `word.ts` builds, reuses and places letters. `output.ts` download, link, prompt. `dom.ts` the status line
 - `scene/` `state.ts` the `Scene` JSON, tuned recipes, scene links: everything visible comes from `Scene`. `random.ts` seeded random. `brief.ts` the art-direction prompt
 - `type/` pure shape maths. `inflate.ts` glyph → distance field → membrane solve → marching cubes, the poured liquid, and keeping openings clear (`fatten`, `tightest`, `lips`, `valleys`). `foil.ts` balloon simulation (runs in `foil.worker.ts`). `press.ts` heavier outlines and the Press block. `tall.ts` taller outlines. `typeface.ts` uploaded fonts
-- `materials/` `styles.ts` colours and surfaces. `letters.ts` picks how a letter is built. `strands.ts` fur as real hairs. `fur.ts` shells, for plush and yarn fuzz. `pack.ts` cereal, sprinkles, crystals, yarn. `chain.ts` links
-- `studio/` `lights.ts` lighting rigs. `air.ts` loose pieces. `still.ts` progressive renderer: averages jittered samples for edges, soft shadows and lens blur
-- `ui/` `controls.ts` the parts a panel is made of. `panel.ts` the panel. `styles.css` tokens and layout, from `DESIGN.md`
+- `materials/` `styles.ts` colours and surfaces. `wind.ts` the air: two shared uniforms and one gust function (`gustAt`, the same sum in TypeScript and GLSL). `letters.ts` picks how a letter is built. `strands.ts` fur as real hairs. `fur.ts` shells, for plush and yarn fuzz. `pack.ts` cereal, sprinkles, crystals, yarn. `chain.ts` links
+- `studio/` `lights.ts` lighting rigs. `air.ts` loose pieces. `sets/` the place around the letters (wall, silk, water, meadow), all of it in the one backdrop colour; `sky.ts` the sky and its palette. `still.ts` progressive renderer: averages jittered samples for edges, soft shadows and lens blur; while the air moves it blends recent frames instead, which is motion blur; adds the glow
+- `ui/` `controls.ts` the parts a panel is made of. `panel.ts` the panel. `materials/` the rendered tiles: the letter “a”, transparent, 128 px. `styles.css` tokens and layout, from `DESIGN.md`
 
 ## Adding a material
 1. id in `StyleId` and `STYLE_IDS`, colours in `COLORS`, name in `ui/panel.ts`, sentence in `brief.ts`
@@ -38,7 +38,10 @@ Folders only import downwards: `app` and `ui` may use everything, `studio` and `
 - Hair and refractive things go on `FX_LAYER`, or ambient occlusion draws ghost outlines over them.
 - `decode` treats links as untrusted: a new number in `Scene` needs an entry in `LIMITS`.
 - No third-party requests. `public/_headers` sets a strict content policy, so fonts and scripts ship with the site.
-- The live view must stop drawing once it has converged.
+- The live view must stop drawing once it has converged. Only moving air keeps it going, and that rests when paused, when nobody touches anything for 90 s, and for people who ask for less motion.
+- Anything that moves reads `AIR.uTime`, never a clock, so a paused instant can be saved exactly. Hair and grass bend without stretching.
+- Only `directionalLights[0]` (the key) casts shadows; `[1]` is the light behind, which hair lets through.
+- A new set gets a `SetId`, a file in `studio/sets`, a line in `brief.ts` and a name in `ui/panel.ts`. Check it with a pale, a strong and a black backdrop.
 
 ## Testing
 `npm run check` runs everything: types, lint, unit tests (`tests/unit`), and a real browser using the built site (`tests/browser/smoke.mjs`). CI runs the same.

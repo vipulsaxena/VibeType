@@ -24,6 +24,12 @@ describe("scene links", () => {
     expect(decode(link({ text: "a".repeat(500) }))!.text).toHaveLength(80);
     expect(decode("not a scene")).toBeNull();
   });
+  it("made before there was wind stay still", () => {
+    const old: Partial<Scene> = { ...DEFAULT };
+    delete old.wind; delete old.set;
+    expect(decode(encode(old as Scene))).toMatchObject({ wind: 0, set: "wall" });
+    expect(decode(link({ set: "moon" }))!.set).toBe("wall");
+  });
   it("give every number a limit", () => {
     const wild = Object.fromEntries(Object.entries(DEFAULT).filter(([, v]) => typeof v === "number").map(([k]) => [k, 1e12]));
     for (const [k, v] of Object.entries(decode(link(wild))!)) if (typeof v === "number") expect(v, k).toBeLessThanOrEqual(1e6);

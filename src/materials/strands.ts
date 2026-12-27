@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { FX_LAYER } from "./fur";
 import type { Room } from "../type/inflate";
 import { rng } from "../scene/random";
+import { AIR, WIND_GLSL } from "./wind";
 
 /**
  * Long fur as real strands: every hair is a curved, tapered ribbon that turns to face the camera.
@@ -9,7 +10,7 @@ import { rng } from "../scene/random";
  */
 export type StrandOptions = { count: number; length: number; width: number; clump: number; comb: number; color: string; seed: number };
 
-const CURVE = /* glsl */ `
+const CURVE = WIND_GLSL + /* glsl */ `
 attribute vec3 aRoot, aMid, aTip, aNormal;
 attribute vec2 aRnd;
 uniform float uWidth;
@@ -19,8 +20,24 @@ varying vec3 vT;
 vec3 strandPos, strandDir, strandN;
 void strand() {
   float h = position.y;
-  strandPos = mix(mix(aRoot, aMid, h), mix(aMid, aTip, h), h);
-  strandDir = normalize(mix(aMid - aRoot, aTip - aMid, h) + 1e-5);
+  vec3 mid = aMid, tip = aTip;
+  float g = gustAt((modelMatrix * vec4(aRoot, 1.0)).xyz);
+  if (g > 0.0) {
+    // hairs bend, they never stretch: each half keeps its length. A lock moves as one, single hairs flutter on top
+    vec3 blow = normalize(transpose(mat3(modelMatrix)) * uWind), across = normalize(cross(blow, aNormal) + 1e-4);
+    float a = length(aMid - aRoot), b = length(aTip - aMid), lee = 0.62 + 0.38 * dot(aNormal, blow); // calmer on the side that faces the wind
+    float beat = uTime * 5.0 + aRnd.y * 6.28;
+    vec3 push = blow * g * (0.85 + 0.3 * sin(beat)) + across * g * (0.16 * sin(beat * 1.3 + 1.0) + 0.22 * (aRnd.x - 0.5) * sin(beat * 2.1 + aRnd.x * 40.0));
+    push *= lee * (1.25 + 0.7 * aRnd.y);
+    vec3 d1 = normalize(aMid - aRoot + push * a * 1.1);
+    d1 = normalize(d1 + aNormal * max(0.0, 0.18 - dot(d1, aNormal)));      // never into the skin
+    mid = aRoot + d1 * a;
+    vec3 d2 = normalize(aTip - aMid + push * b * 2.4);
+    d2 = normalize(d2 + aNormal * max(0.0, 0.02 - dot(d2, aNormal)));
+    tip = mid + d2 * b;
+  }
+  strandPos = mix(mix(aRoot, mid, h), mix(mid, tip, h), h);
+  strandDir = normalize(mix(mid - aRoot, tip - mid, h) + 1e-5);
   vec3 eye = (inverse(modelViewMatrix) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   if (isOrthographic) eye = strandPos + normalize((inverse(modelViewMatrix) * vec4(0.0, 0.0, 1.0, 0.0)).xyz);
   vec3 side = normalize(cross(strandDir, eye - strandPos) + 1e-5);
@@ -139,6 +156,7 @@ export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions, room
   const shade = (dh: number, s: number, l: number) => new THREE.Color().setHSL((hsl.h + dh + 1) % 1, Math.min(1, hsl.s * s), Math.min(0.93, l));
   const warm = hsl.h < 0.17 || hsl.h > 0.9;
   const uniforms = {
+    ...AIR,
     uWidth: { value: opt.width },
     uRoot: { value: shade(warm ? -0.03 : 0, 1, hsl.l * 0.26) }, uBody: { value: base }, uTip: { value: shade(warm ? 0.02 : 0, 1, hsl.l + (1 - hsl.l) * 0.18) },
   };
@@ -166,6 +184,14 @@ export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions, room
   float lit = smoothstep(-0.2, 0.5, dot(normal, directionalLights[0].direction)) * smoothstep(0.1, 0.8, vH);
   reflectedLight.directSpecular += directionalLights[0].color * lit * (vec3(0.05) * pow(sqrt(max(0.0, 1.0 - a * a)), 90.0) + uTip * 0.16 * pow(sqrt(max(0.0, 1.0 - b * b)), 22.0));
 }
+#if NUM_DIR_LIGHTS > 1
+{
+  // the light behind: it passes through the thin tips and rims the letter with a glow
+  vec3 V = normalize(vViewPosition), L = directionalLights[1].direction;
+  float through = pow(clamp(dot(V, -L) * 0.5 + 0.5, 0.0, 1.0), 2.0), edge = pow(1.0 - abs(dot(normal, V)), 1.5);
+  reflectedLight.directSpecular += directionalLights[1].color * uTip * through * edge * smoothstep(0.25, 1.0, vH) * 0.35;
+}
+#endif
 #endif`);
   };
   mat.customProgramCacheKey = () => "vibe-strand";

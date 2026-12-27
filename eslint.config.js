@@ -6,6 +6,7 @@ export default tseslint.config(
   {
     files: ["src/**/*.ts"],
     rules: {
+      "@typescript-eslint/no-unused-vars": "error",
       "@typescript-eslint/no-unused-expressions": "off", // short-circuit calls are house style
       eqeqeq: "error",
     },

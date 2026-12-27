@@ -1,6 +1,7 @@
 import { STYLE_IDS, type StyleId } from "../materials/styles";
 
 export type Layout = "stack" | "press" | "arc" | "wave" | "scatter";
+export type SetId = "wall" | "silk" | "water" | "meadow";
 export type LightId = "softbox" | "strips" | "gels" | "daylight";
 
 /** Everything that defines a picture. Plain JSON: it is also what a scene link carries. */
@@ -22,6 +23,10 @@ export type Scene = {
   light: LightId;
   lightAngle: number; // degrees around the letters
   backdrop: string;
+  set: SetId; // the place the letters are in, all of it in the backdrop colour
+  wind: number; // 0–1
+  windAngle: number; // degrees in the picture: 0 blows to the right, 90 upwards
+  moment: number; // which instant of the moving air the picture shows
   lens: number; // mm
   drip: number; // liquid poured over the top, 0–1
   dripColor: string;
@@ -60,7 +65,7 @@ export const BACKDROPS: Record<string, string> = {
 export const RATIOS: Record<string, [number, number]> = { "4:5": [4, 5], "1:1": [1, 1], "9:16": [9, 16], "16:9": [16, 9] };
 
 export const DEFAULT: Scene = {
-  text: "vibe\ntype", tint: "", seed: 7, layout: "stack", light: "softbox", lightAngle: 35, backdrop: BACKDROPS.Pink, ratio: "4:5",
+  text: "vibe\ntype", tint: "", seed: 7, layout: "stack", light: "softbox", lightAngle: 35, backdrop: BACKDROPS.Pink, set: "wall", wind: 0.35, windAngle: 12, moment: 0, ratio: "4:5",
   ...BASE, mix: ["sprinkles"], over: {}, ...INTERACTIONS.Chocolate,
 };
 
@@ -68,7 +73,7 @@ export const encode = (s: Scene) => btoa(unescape(encodeURIComponent(JSON.string
 /** Limits for every number a scene link can carry; the same ranges as the dials in ui/panel.ts. */
 const LIMITS = {
   puff: [0, 1.6], folds: [0, 1], furLength: [0.04, 0.32], furDensity: [45, 170], furClump: [0, 1], furComb: [0, 1.6], tumble: [0, 1.5],
-  spacing: [-0.15, 0.4], lightAngle: [-80, 80], lens: [24, 135], drip: [0, 1], floating: [0, 1], blur: [0, 1], seed: [0, 1e6],
+  spacing: [-0.15, 0.4], lightAngle: [-80, 80], lens: [24, 135], drip: [0, 1], floating: [0, 1], blur: [0, 1], wind: [0, 1], windAngle: [-180, 180], moment: [0, 1e4], seed: [0, 1e6],
 } as const;
 const isColor = (c: unknown) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
 
@@ -79,6 +84,8 @@ export function decode(h: string): Scene | null {
     // take only known fields of the right type, so a bad link cannot break the studio
     for (const k of Object.keys(DEFAULT)) if (k in raw && typeof raw[k] === typeof out[k]) out[k] = raw[k];
     const S = out as Scene;
+    if (!("wind" in raw)) S.wind = 0; // made before there was wind: keep that picture as it was
+    if (!["wall", "silk", "water", "meadow"].includes(S.set)) S.set = DEFAULT.set;
     S.mix = S.mix.filter((m) => STYLE_IDS.includes(m));
     if (!S.mix.length) S.mix = DEFAULT.mix;
     if (!(S.ratio in RATIOS)) S.ratio = DEFAULT.ratio;

@@ -48,7 +48,7 @@ export class Output {
   }
 
   async copyLink() {
-    history.replaceState(null, "", `#${encode(this.store.scene)}`);
+    history.replaceState(null, "", `#${encode({ ...this.store.scene, moment: Math.round(this.stage.moment * 100) / 100 })}`);
     try { await navigator.clipboard.writeText(location.href); mention("Scene link copied"); }
     catch { mention("The link is in the address bar, ready to copy"); }
   }
