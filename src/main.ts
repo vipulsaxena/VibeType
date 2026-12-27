@@ -4,7 +4,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { FontLoader, type Font } from "three/examples/jsm/loaders/FontLoader.js";
 import fredoka from "./fonts/fredoka-600.typeface.json";
 import { FX_LAYER } from "./fur";
-import { buildCoat, buildLetter, foilCoat, glyphWidth } from "./letters";
+import { buildCoat, buildLetter, foilCoat, glyphWidth, tallFont } from "./letters";
 import { COLORS, isFur, type StyleId } from "./materials";
 import { decode, DEFAULT, RATIOS, encode, rng, type LightId, type Scene } from "./state";
 import { floaters } from "./air";
@@ -66,11 +66,11 @@ scene.add(wall);
 const word = new THREE.Group(), air = new THREE.Group();
 scene.add(word, air);
 const still = new Still(renderer, scene, camera, key);
-controls.addEventListener("change", () => still.reset());
+controls.addEventListener("change", () => { still.reset(); mark(); });
 
 // ── Scene state ────────────────────────────────────────────────────
 let S: Scene = (manual ? null : decode(location.hash.slice(1)) ?? remembered()) ?? structuredClone(DEFAULT);
-let font: Font;
+let given: Font, font: Font; // as loaded, and as drawn for this format
 let selected: number | null = null;
 let radius = 1;
 const span = new THREE.Vector2(1, 1);
@@ -156,11 +156,37 @@ function tidy() {
   if (singles.size > 60) for (const [k, f] of singles) if (!used.has(f.geo)) { f.geo.dispose(); singles.delete(k); }
 }
 
+/** How much taller to draw the letters, so a short word still fills a tall picture. Steps keep typing from rebuilding everything. */
+function height() {
+  if (S.layout === "arc" || S.layout === "scatter") return 1;
+  const box = new THREE.Box2(), press = S.layout === "press";
+  const rows = lines().map((row) => {
+    let w = 0;
+    box.makeEmpty();
+    for (const c of row) {
+      if (!c.trim()) { w += 0.32; continue; }
+      if (!has(c)) continue;
+      const one = new THREE.Box2().setFromPoints(given.generateShapes(c, 1).flatMap((s) => s.getPoints(4)));
+      w += one.max.x - one.min.x + 0.055 + S.spacing; box.union(one);
+    }
+    return { w, top: box.max.y, low: box.min.y };
+  }).filter((r) => r.w > 0);
+  if (!rows.length) return 1;
+  const wide = Math.max(...rows.map((r) => r.w));
+  const high = press ? rows.reduce((a, r) => a + (r.top - r.low) * Math.min(2, wide / r.w), 0) : (rows.length - 1) * 0.92 + rows[0].top - rows[rows.length - 1].low;
+  const [a, b] = RATIOS[S.ratio];
+  return Math.max(1, Math.min(1.3, Math.round((wide * b) / a / high * 10) / 10));
+}
+let drawn = 1;
+
 let job = 0;
 /** Letters are kept and reused while only their position changes. */
 const kept = new Map<string, THREE.Object3D>();
 async function rebuild() {
   const mine = ++job;
+  drawn = height();
+  font = tallFont(given, drawn);
+  fontId = `${givenId}×${drawn}`;
   if (!(await inflateAll(mine)) || mine !== job) return;
   const pressed = S.layout === "press";
   const rows = lines(), total = letters().length;
@@ -191,7 +217,7 @@ async function rebuild() {
         obj.userData.width = glyphWidth(bare, style === "fur" ? S.furLength * 0.9 : fur ? 0.04 : 0);
         if (S.drip) {
           const onFoil = foil && !(["fur", "plush", "yarn", "chain"] as StyleId[]).includes(style);
-          const coat = onFoil ? foilCoat(foil.geo, S.drip, S.dripColor, S.seed + i, packed(style) ? 0.012 : 0.002) : pressed && isFur(style) ? foilCoat(foil!.geo, S.drip, S.dripColor, S.seed + i, S.furLength * 0.5) : buildCoat(c, font, style, S.puff, S.drip, S.dripColor, S.seed + i, S.furLength);
+          const coat = onFoil ? foilCoat(c, font, foil.geo, S.drip, S.dripColor, S.seed + i, packed(style) ? 0.012 : 0.002) : pressed && isFur(style) ? foilCoat(c, font, foil!.geo, S.drip, S.dripColor, S.seed + i, S.furLength * 0.5) : buildCoat(c, font, style, S.puff, S.drip, S.dripColor, S.seed + i, S.furLength);
           if (coat) { const g = new THREE.Group(); g.userData = bare.userData; g.add(bare, coat); obj = g; }
         }
       }
@@ -217,7 +243,7 @@ async function rebuild() {
 
 function place(items: { obj: THREE.Object3D; row: number; w: number; gap: number }[], rowCount: number) {
   const base = 0.015 + S.spacing;
-  const height = 0.92 + S.spacing * 0.8;
+  const high = 0.92 * drawn + S.spacing * 0.8;
   for (let r = 0; r < rowCount; r++) {
     const row = items.filter((p) => p.row === r);
     const width = row.reduce((a, p, k) => a + p.w + p.gap + (k ? base : 0), 0);
@@ -226,7 +252,7 @@ function place(items: { obj: THREE.Object3D; row: number; w: number; gap: number
       const n = p.obj.userData.index as number;
       const j = (s: number) => (rng(S.seed, n, s) - 0.5) * 2 * S.tumble;
       x += p.gap + (k ? base : 0) + p.w / 2;
-      const mid = ((rowCount - 1) / 2 - r) * height;
+      const mid = ((rowCount - 1) / 2 - r) * high;
       const f = width ? x / width : 0; // −0.5 … 0.5 along the line
       let px = x, py = mid, turn = 0;
       if (S.layout === "arc") {
@@ -295,17 +321,38 @@ function light() {
 // ── Editing ────────────────────────────────────────────────────────
 let wait = 0;
 const LIGHT_ONLY = new Set(["light", "lightAngle", "backdrop"]);
+const past: Scene[] = [];
+let lastEdit = "", lastAt = 0;
 function set(patch: Partial<Scene>) {
+  // one drag or one burst of typing is one step back
+  const edit = Object.keys(patch).join(), now = performance.now();
+  if (edit === "seed" || edit !== lastEdit || now - lastAt > 800) { past.push(S); if (past.length > 50) past.shift(); }
+  lastEdit = edit; lastAt = now;
+  return apply(patch);
+}
+function undo() {
+  const back = past.pop();
+  lastEdit = "";
+  if (back) apply(back);
+}
+addEventListener("keydown", (e) => {
+  // a text box has its own undo
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z" && !(e.target as HTMLElement).matches?.("textarea")) { e.preventDefault(); undo(); }
+});
+function apply(patch: Partial<Scene>) {
   S = { ...S, ...structuredClone(patch) };
   if (selected !== null && selected >= letters().length) selected = null;
   const keys = Object.keys(patch);
   if (!manual) try { localStorage.setItem(KEEP, encode(S)); } catch { /* private mode: nothing is remembered */ }
   clearTimeout(wait);
   if (keys.every((k) => LIGHT_ONLY.has(k))) light();
-  else if (keys.every((k) => k === "ratio")) resize();
+  else if (keys.every((k) => k === "ratio") && height() === drawn) resize();
   else if (keys.every((k) => k === "lens" || k === "blur")) fit();
-  else if (manual) return rebuild();
-  else wait = window.setTimeout(rebuild, 90);
+  else {
+    if ("ratio" in patch) resize();
+    if (manual) return rebuild();
+    wait = window.setTimeout(rebuild, 90);
+  }
   syncPanel();
 }
 let syncPanel = () => {};
@@ -319,13 +366,29 @@ function exportSize(): [number, number] {
 function slug() { $("#slug").textContent = `${exportSize().join(" × ")} px`; }
 const select = (i: number | null) => { selected = i; syncPanel(); };
 
-let fontId = "fredoka";
+/** Frame the letter being edited. It lies over the canvas and is not part of the picture, so it is never saved. */
+const frameMark = $("#mark"), corner = new THREE.Vector3();
+function mark() {
+  const o = selected === null ? undefined : word.children.find((l) => l.userData.index === selected);
+  frameMark.hidden = !o;
+  if (!o) return;
+  const b = new THREE.Box3().setFromObject(o);
+  let x0 = 1, x1 = -1, y0 = 1, y1 = -1;
+  for (let i = 0; i < 8; i++) {
+    corner.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).project(camera);
+    x0 = Math.min(x0, corner.x); x1 = Math.max(x1, corner.x); y0 = Math.min(y0, corner.y); y1 = Math.max(y1, corner.y);
+  }
+  const at = (v: number) => `${Math.max(0, Math.min(100, v * 50 + 50))}%`;
+  Object.assign(frameMark.style, { left: at(x0), right: at(-x1), top: at(-y1), bottom: at(y0) });
+}
+
+let givenId = "fredoka", fontId = givenId;
 async function useFont(f: File) {
   try {
     status.textContent = `Opening ${f.name}`;
     const [{ parse }, { toTypeface }] = await Promise.all([import("opentype.js"), import("./typeface")]);
-    font = new FontLoader().parse(toTypeface(parse(await f.arrayBuffer())) as never);
-    fontId = `${f.name}${f.size}${f.lastModified}`;
+    given = new FontLoader().parse(toTypeface(parse(await f.arrayBuffer())) as never);
+    givenId = `${f.name}${f.size}${f.lastModified}`;
     await rebuild();
   } catch {
     status.textContent = `${f.name} couldn’t be read. Try a .ttf or .otf file.`;
@@ -377,7 +440,7 @@ async function save(clear: boolean, button: HTMLButtonElement) {
   const [w, h] = exportSize();
   button.disabled = true; button.textContent = "Rendering";
   try {
-    const data = await picture(w, h, S.blur ? 128 : 64, clear, (f) => { button.textContent = `Rendering ${Math.floor(f * 100)}%`; });
+    const data = await picture(w, h, S.blur ? 128 : 64, clear, (f) => { button.textContent = `Rendering ${Math.floor(f * 100)}%`; button.style.setProperty("--done", String(f)); });
     const file = letters().join("").replace(/[^\p{L}\p{N}]/gu, "") || "scene";
     show(data);
     if (saver) await saver.save({ filename: `vibetype-${file}.png`, data }).catch(() => {}); // declined: the picture is still on screen
@@ -389,7 +452,7 @@ async function save(clear: boolean, button: HTMLButtonElement) {
   } catch {
     status.textContent = "This device ran out of memory for that size. Close other tabs and try again.";
   }
-  button.disabled = false; button.textContent = "Save picture";
+  button.disabled = false; button.textContent = "Save picture"; button.style.removeProperty("--done");
 }
 
 async function copy(text: string, done: string) {
@@ -445,11 +508,11 @@ function resize() {
 }
 
 async function start() {
-  font = new FontLoader().parse(fredoka as never);
+  given = font = new FontLoader().parse(fredoka as never);
   const syncControls = buildPanel($("#panel"), {
-    get: () => S, set, selected: () => selected, select, resolved, count: () => letters().length, font: useFont, save, link: host ? null : link, brief: copyBrief,
+    get: () => S, set, selected: () => selected, select, resolved, count: () => letters().length, font: useFont, save, link: host ? null : link, brief: copyBrief, undo, undoable: () => past.length > 0,
   });
-  syncPanel = () => { syncControls(); slug(); };
+  syncPanel = () => { syncControls(); slug(); mark(); };
   resize();
   await rebuild();
   if (manual) Object.assign(window, { vibe: { set, picture, draw: (n: number) => { for (let i = 0; i < n; i++) still.step(); } } });

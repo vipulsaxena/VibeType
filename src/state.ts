@@ -37,8 +37,14 @@ const TUNED: Partial<Record<StyleId, Recipe>> = {
   chrome: { folds: 0.15, lens: 85 }, balloon: { puff: 1.3, folds: 0.8 }, glass: { puff: 1, lens: 85 },
   crystal: { puff: 1, lens: 85, spacing: 0.02 }, yarn: { puff: 1, spacing: 0.03 }, chain: { spacing: 0.04 }, cereal: { spacing: 0.02 },
 };
-export const useMaterial = (id: StyleId): Partial<Scene> => ({ ...BASE, ...TUNED[id], mix: [id], tint: "", over: {} });
-export const useMixed = (): Partial<Scene> => ({ ...BASE, folds: 0.4, mix: ["sprinkles", "fur", "balloon", "chrome", "yarn", "glass"], tint: "", over: {} });
+const recipe = (mix: StyleId[]) => ({ ...BASE, ...(mix.length > 1 ? { folds: 0.4 } : TUNED[mix[0]]) });
+export const ASSORTED: StyleId[] = ["sprinkles", "fur", "balloon", "chrome", "yarn", "glass"];
+/** Change the material and its tuned settings, but keep what the person set: colours, single letters, moved dials. */
+export function useMaterial(mix: StyleId[], S: Scene): Partial<Scene> {
+  const was = recipe(S.mix), next = recipe(mix);
+  const untouched = (Object.keys(next) as (keyof typeof next)[]).filter((k) => S[k] === was[k]);
+  return { mix, ...Object.fromEntries(untouched.map((k) => [k, next[k]])) };
+}
 
 export const INTERACTIONS: Record<string, Pick<Scene, "drip" | "dripColor" | "floating">> = {
   "None": { drip: 0, dripColor: "#3a1a0d", floating: 0 },

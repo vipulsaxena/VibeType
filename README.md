@@ -15,6 +15,8 @@ Needs Node 22.19 or newer (`.node-version`), and a browser with WebGL 2. The pic
 - **Pours and loose pieces:** chocolate, milk, strawberry or honey over the letters, and pieces floating around them
 - **Layouts:** stack, press (letters squeezed into a block), arc, wave and scatter
 - **Studio:** four lighting setups, lens, depth of field, any background colour
+- **Made to fit:** letters are drawn taller when the format has room, and liquid stops at every opening, so words stay big and readable
+- **Undo:** 50 steps, with the Undo key or Ctrl/Cmd+Z
 - **Your own font:** TTF, OTF or WOFF, read in the browser and never uploaded
 - **Output:** PNG up to 3840 px on the long side (2048 px on touch devices), with an optional transparent background, plus scene links and a written image prompt
 
