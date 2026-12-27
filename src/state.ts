@@ -46,10 +46,10 @@ export const INTERACTIONS: Record<string, Pick<Scene, "drip" | "dripColor" | "fl
   "Milk": { drip: 0.5, dripColor: "#fffaf0", floating: 0.45 },
   "Strawberry": { drip: 0.5, dripColor: "#f0567f", floating: 0.45 },
   "Honey": { drip: 0.45, dripColor: "#e08a12", floating: 0.3 },
-  "Floating pieces": { drip: 0, dripColor: "#3a1a0d", floating: 0.75 },
+  "Floating": { drip: 0, dripColor: "#3a1a0d", floating: 0.75 },
 };
 export const BACKDROPS: Record<string, string> = {
-  "Pink": "#f3a7bd", "Yellow": "#ffc21f", "Sky": "#9fc4ea", "Sage": "#cfd8cf", "Stone": "#e4dfd5", "White": "#f7f7f7", "Midnight": "#12324f", "Black": "#101012",
+  "Pink": "#f3a7bd", "Yellow": "#ffc21f", "Sky": "#9fc4ea", "Stone": "#e4dfd5", "White": "#f7f7f7", "Black": "#101012",
 };
 export const RATIOS: Record<string, [number, number]> = { "4:5": [4, 5], "1:1": [1, 1], "9:16": [9, 16], "16:9": [16, 9] };
 

@@ -1,42 +1,45 @@
 # VibeType design
 
-Built on **Atelier — Design Standards** (v1.6, in Notion). Atelier is the craft standard; this file holds VibeType's own codes and wins where the two differ.
+Follows Dieter Rams' ten principles. Where this file and **Atelier — Design Standards** (v1.6, in Notion) differ, this file wins.
 Values live in `src/styles.css`.
 
-**Profile:** Pro tool. **Register:** Quiet. **Rupture:** the lettering itself. Nothing in the interface competes with it.
+**The order of things:** the picture, then the person's words, then the controls. The interface is grey, black and white so the picture is the only thing with character.
 
-## Project codes
+## The ten principles, applied
 
-1. **Intent.** Type a word, build it out of a real material, and leave with a finished picture.
-2. **Personality.** Hands-on, exact, appetising, dry. Not like: a prompt box, a toy with confetti, a pro 3D suite, a gradient-and-glow AI page.
-3. **Subject matter.** Sprinkles, cereal, wool and foil; a photographer's sweep and softbox; pouring chocolate; proofs, trim marks and job slugs.
-4. **Signature artefact.** The printer's proof. The picture lies on a neutral grey mat with trim marks at its corners and a slug line below giving material, light, lens and pixel size.
-5. **Own colour.** Syrup `#A3144A`, from the strawberry pour (7.0:1 with its text). It replaces Atelier's vermilion and appears once: Save picture.
-6. **Own type move.** The user's word is the display type. The interface sets none, and stays in Instrument Sans with JetBrains Mono for machine values only.
-7. **References.** Borrow from: press proofs, light tables, pastry counters. Steer away from: node-based 3D editors, AI image generators, sticker makers.
-8. **Real content.** Every number shown is the real setting. No sample galleries, user counts or testimonials.
+1. **Innovative.** Only where it helps: tap a letter to change that letter.
+2. **Useful.** A control that would do nothing now is not shown. No fur, no fur dials (`when` in `ui.ts`).
+3. **Aesthetic.** Alignment, spacing and one typeface do the work. No ornament.
+4. **Understandable.** Plain names: Material, Lighting, Format. Every slider shows its value.
+5. **Unobtrusive.** The picture gets all the space left of the panel. Messages take the one small line beneath it, never a box on top.
+6. **Honest.** What you see is the finished format. The line under the picture is the real size of the file. An assortment is called "Assorted", not shown as one colour.
+7. **Long-lasting.** No gradients, shadows, glass or pill shapes in the interface.
+8. **Thorough.** Hover, focus, pressed, disabled, dark, high contrast, reduced motion and 320 px are all part of a change.
+9. **Efficient.** One font file, no requests to anyone else, and drawing stops when the picture is sharp.
+10. **As little design as possible.** Before adding a control, look for one to remove.
 
 ## Tokens
 
 | Role | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--paper` | `#FAFAF8` | `#161615` | Panel |
-| `--mat` | `#DAD8D3` | `#0B0B0A` | Around the picture. Neutral, so it never tints how colours are judged |
-| `--fill` | `#ECEAE5` | `#2B2A27` | Choices at rest |
-| `--ink` | `#0E0E0D` | `#EEEBE4` | Text, selected choices, focus ring |
-| `--ink-2` | `#5A5852` | `#A19D94` | Hints, readouts, slug, trim marks (5.0:1 or better) |
-| `--edge` | `#8C8980` | `#7D7970` | Input borders (3.3:1 or better) |
-| `--line` | `#D6D0C4` | `#34332F` | Dividers only |
-| `--syrup` | `#A3144A` | `#B81A55` | Save picture |
+| `--paper` | `#FFFFFF` | `#141414` | Panel |
+| `--mat` | `#E2E2E2` | `#0A0A0A` | Around the picture. Neutral, so it never tints how colours are judged |
+| `--fill` | `#F0F0F0` | `#242424` | Choices at rest |
+| `--line` | `#D9D9D9` | `#333333` | Hover |
+| `--ink` | `#000000` | `#FFFFFF` | Text, the selected choice, focus ring |
+| `--ink-2` | `#595959` | `#A3A3A3` | Group names, readouts, hints |
+| `--edge` | `#8A8A8A` | `#7A7A7A` | Borders of inputs, slider tracks |
+| `--syrup` | `#A3144A` | `#B81A55` | The one accent. Save picture, nothing else |
 
-- **Type:** 22 for the user's words, 16 for controls, 14 for hints and readouts. Weights 400 and 500.
-- **Corners:** 4 on controls, 8 on the text field, 16 on the status message, 28 on the dialog.
-- **Motion:** press 80 ms, hover 140 ms. Nothing else in the interface moves.
+- **Type:** Instrument Sans. 22 for the person's words, 16 for controls, 14 for group names, readouts and hints.
+- **Space:** multiples of 4. 20 between groups, 8 from a group's name to its controls.
+- **Corners:** 4, everywhere.
+- **Motion:** 120 ms colour change. Nothing moves.
 
 ## Rules
 
-- Two to four equal choices use the segmented control (`seg`). More than four wrap as buttons (`row`).
-- Every slider shows its value.
-- Touch targets are at least 44 px. Focus is a 2 px ring with a 2 px offset.
-- Status messages say what is happening or what to do next, in plain words.
+- There is one way to choose: the grid (`grid` in `ui.ts`). Same height, aligned columns, black for the selected one.
+- The six inputs and Save fit in 900 px of height without scrolling. Save is always in view.
+- Touch targets are at least 44 px high. Focus is a 2 px ring with a 2 px offset.
+- Messages say what is happening or what to do next, in plain words.
 - Check each change in light, dark and at 320 px wide.

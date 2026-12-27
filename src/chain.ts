@@ -29,7 +29,7 @@ function thin(m: Uint8Array, n: number) {
 type Path = { pts: THREE.Vector2[]; closed: boolean };
 
 /** Centre lines of every stroke, plus the centre of any blob too round to have one (the dot on i). */
-export function centreLines(char: string, font: Font, extend = 0.035) {
+export function centreLines(char: string, font: Font, extend = 0.035, spur = 0.09) {
   const n = 128;
   const f = glyphField(char, font, n, 0, 0.1);
   const paths: Path[] = [], dots: THREE.Vector2[] = [];
@@ -69,7 +69,7 @@ export function centreLines(char: string, font: Font, extend = 0.035) {
   for (const l of lines) {
     const endA = next(l[0]).length === 1, endB = next(l[l.length - 1]).length === 1;
     const len = l.length * cell;
-    if (len < 0.09) { if (endA && endB) dots.push(at(l[l.length >> 1])); continue; } // spur or dot
+    if (len < (endA && endB ? 0.09 : spur)) { if (endA && endB) dots.push(at(l[l.length >> 1])); continue; } // spur or dot
     const closed = l[0] === l[l.length - 1];
     let pts = l.map(at);
     if (closed) pts.pop();

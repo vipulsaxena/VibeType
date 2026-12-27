@@ -10,7 +10,7 @@ Quality over number of controls. Six inputs are always visible: text, material, 
 Anything else goes under "Fine-tune". A new material ships with tuned settings in `TUNED` (`state.ts`), so it looks right in one tap.
 Letters are built from the material, never textured with it, and must always be readable.
 
-Read `DESIGN.md` before touching the interface: it holds the project codes, tokens and rules.
+Read `DESIGN.md` before touching the interface: it applies Dieter Rams' ten principles. Remove before adding.
 
 ## Map
 - `state.ts` the `Scene` JSON, tuned recipes, seeded random, scene links. Everything visible comes from `Scene`.
@@ -18,7 +18,7 @@ Read `DESIGN.md` before touching the interface: it holds the project codes, toke
 - `ui.ts` the panel. `styles.css` tokens and layout, from `DESIGN.md`
 - `inflate.ts` glyph → distance field → membrane solve → marching cubes; also the poured liquid
 - `foil.ts` balloon simulation (pure maths, runs in `foil.worker.ts`): two sealed sheets, pressure, contact between letters, creases
-- `press.ts` heavier outlines that keep their counters, the Press block, and starting the worker
+- `press.ts` heavier outlines that keep their counters (`swell`, `blockWeight`), the Press block, and starting the worker
 - `strands.ts` fur as real hair strands. `fur.ts` shell-textured hair, for plush and yarn fuzz. `pack.ts` cereal, sprinkles, crystals, yarn. `chain.ts` centre lines and links
 - `materials.ts` colours and surface settings. `studio.ts` lighting rigs. `air.ts` loose pieces
 - `still.ts` progressive renderer: averages jittered samples for edges, soft shadows and lens blur
@@ -27,7 +27,8 @@ Read `DESIGN.md` before touching the interface: it holds the project codes, toke
 ## Adding a material
 1. id in `StyleId` and `STYLE_IDS`, colours in `COLORS`, name in `ui.ts`, sentence in `brief.ts`
 2. geometry or shader branch in `buildLetter`
-3. check it on "e", "a" and "s": counters must stay open. Use `inset` to make room for anything that sticks out
+3. check it on "e", "a" and "s": counters must stay open. Use `inset` and `roomFor` (`inflate.ts`) to make room for anything that sticks out
+4. check it in the Press layout too, with lowercase letters in the built-in font: "ice / sea"
 
 ## Rules
 - Keep `README.md` current: a change to features, dependencies, hosting or commands updates it in the same commit.
@@ -41,4 +42,4 @@ Read `DESIGN.md` before touching the interface: it holds the project codes, toke
 - The live view must stop drawing once it has converged.
 
 ## Testing
-`/?manual` stops the draw loop and exposes `vibe.set(patch)` and `vibe.picture(w, h, samples, transparent)`.
+`/?manual` stops the draw loop and exposes `vibe.set(patch)`, `vibe.picture(w, h, samples, transparent)` and `vibe.draw(samples)` for the live view.

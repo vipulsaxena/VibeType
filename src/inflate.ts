@@ -85,6 +85,37 @@ export function glyphField(char: string, font: Font, res: number, grow: number, 
   return { D, S, half, coord };
 }
 
+/** How far something growing from a point may reach before it closes a gap in the letter. */
+export type Room = { reach: (x: number, y: number, dx: number, dy: number) => number; half: (x: number, y: number) => number };
+const SHARE = 0.24; // each side of a counter may fill this much of it, so the middle half stays open
+const rooms = new WeakMap<Font, Map<string, Room | null>>();
+export function roomFor(char: string, font: Font): Room | null {
+  let known = rooms.get(font);
+  if (!known) rooms.set(font, (known = new Map()));
+  if (known.has(char)) return known.get(char)!;
+  const n = 128, f = glyphField(char, font, n, 0, 0.1);
+  const half = (x: number, y: number) => {
+    const i = Math.round((x / f!.half + 1) * n / 2), j = Math.round((y / f!.half + 1) * n / 2);
+    return i < 0 || j < 0 || i >= n || j >= n ? -1 : f!.D[i + j * n];
+  };
+  const made: Room | null = f && {
+    half,
+    reach(x, y, dx, dy) {
+      const l = Math.hypot(dx, dy), step = 0.006;
+      if (l < 1e-3) return Infinity;
+      let out = -1;
+      for (let t = 0; t < 0.6; t += step) {
+        const inside = half(x + (dx / l) * t, y + (dy / l) * t) > 0;
+        if (out < 0) { if (!inside) out = t; else if (t > 0.2) return Infinity; }
+        else if (inside && t - out > step * 1.5) return (out + (t - out) * SHARE) / l; // along the 3D direction, not its shadow
+      }
+      return Infinity;
+    },
+  };
+  known.set(char, made);
+  return made;
+}
+
 /** 2u for laplacian(u) = -1 with u = 0 on the outline; sub-cell accurate at the edge. */
 function solveMembrane(D: Float32Array, res: number, step: number): Float32Array {
   const V = new Float32Array(res * res);

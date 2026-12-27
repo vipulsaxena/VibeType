@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { FX_LAYER } from "./fur";
+import type { Room } from "./inflate";
 import { rng } from "./state";
 
 /**
@@ -77,7 +78,7 @@ function scatter(geo: THREE.BufferGeometry, count: number, seed: number) {
   return { pos, nor, area };
 }
 
-export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions): THREE.Group {
+export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions, room: Room | null = null): THREE.Group {
   const { count, length, seed } = opt;
   const { pos, nor, area } = scatter(geo, count, seed);
   const cell = 0.024, locks = Math.max(8, Math.round((area / (cell * cell)) * 1.7)), L = scatter(geo, locks, seed + 101);
@@ -95,6 +96,7 @@ export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions): THR
     const X = nx * up + fx * lie, Y = ny * up + fy * lie, Z = nz * up + fz * lie, l = Math.hypot(X, Y, Z) || 1;
     dir.set([X / l, Y / l, Z / l], i * 3);
     long[i] = 0.75 + rng(seed, i, 74) * 0.5;
+    if (room) long[i] = Math.min(long[i], room.reach(x, y, X / l, Y / l) / (length * 0.72));
     const k = key(x, y, z), g = grid.get(k);
     g ? g.push(i) : grid.set(k, [i]);
   }

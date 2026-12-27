@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Font } from "three/examples/jsm/loaders/FontLoader.js";
 import { centreLines } from "./chain";
 import { furLetter, FX_LAYER } from "./fur";
+import { roomFor, type Room } from "./inflate";
 import { rng } from "./state";
 
 /** Letters built out of things: pieces packed over the form, or yarn wound around every stroke. */
@@ -10,7 +11,7 @@ export type PieceId = "cereal" | "sprinkles" | "crystal";
 const mixes: Record<PieceId, string[]> = {
   cereal: ["#e8432e", "#f59a1b", "#f7cf2e", "#6fb63a", "#8b4fc4", "#e85d9b"],
   sprinkles: ["#ff5c8a", "#ffd23d", "#4cc3e8", "#ffffff", "#7ed06a", "#ff8a3c"],
-  crystal: ["#e6f6ff", "#c4e6fb", "#f7fcff", "#a9d6f5"],
+  crystal: ["#d9f0ff", "#9fd3f7", "#f4fbff", "#74b9ec"],
 };
 
 const noise = (x: number, y: number, z: number) =>
@@ -74,8 +75,8 @@ export function pieceMaterial(id: PieceId): THREE.MeshPhysicalMaterial {
   });
   if (id === "sprinkles") return new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.2 });
   return new THREE.MeshPhysicalMaterial({
-    color: "#ffffff", roughness: 0.09, transmission: 0.3, thickness: 0.05, ior: 1.31, dispersion: 4,
-    specularIntensity: 1, envMapIntensity: 2.4, flatShading: true,
+    color: "#ffffff", roughness: 0.05, transmission: 0.72, thickness: 0.12, ior: 1.45, dispersion: 4,
+    specularIntensity: 1, envMapIntensity: 1.7, flatShading: true,
   });
 }
 
@@ -88,15 +89,15 @@ export function pieceColors(id: PieceId, color: string): THREE.Color[] {
 }
 export const MIXED = "#fefefe";
 
-const PACK: Record<PieceId, { gap: number; tilt: number; layers: number; size: number }> = {
-  cereal: { gap: 0.049, tilt: 0.75, layers: 2, size: 0.12 },
-  sprinkles: { gap: 0.0175, tilt: 0.3, layers: 2, size: 0.1 },
-  crystal: { gap: 0.03, tilt: 0.75, layers: 1, size: 0.45 },
+const PACK: Record<PieceId, { gap: number; tilt: number; layers: number; size: number; long: number; least: number }> = {
+  cereal: { gap: 0.049, tilt: 0.75, layers: 2, size: 0.12, long: 0.036, least: 0.72 },
+  sprinkles: { gap: 0.0175, tilt: 0.3, layers: 2, size: 0.1, long: 0, least: 1 },
+  crystal: { gap: 0.03, tilt: 0.75, layers: 1, size: 0.45, long: 0.093, least: 0.22 },
 };
 
 /** Drop pieces onto the form at random, refusing any spot too close to an earlier one. */
-export function packedLetter(geo: THREE.BufferGeometry, id: PieceId, color: string, seed: number): THREE.Group {
-  const { gap, tilt, layers, size } = PACK[id];
+export function packedLetter(geo: THREE.BufferGeometry, id: PieceId, color: string, seed: number, room: Room | null = null): THREE.Group {
+  const { gap, tilt, layers, size, long, least } = PACK[id];
   const P = geo.attributes.position.array, N = geo.attributes.normal.array;
   const tris = P.length / 9, cum = new Float64Array(tris);
   let area = 0;
@@ -133,13 +134,18 @@ export function packedLetter(geo: THREE.BufferGeometry, id: PieceId, color: stri
       n.set(N[o], N[o + 1], N[o + 2]).normalize();
       q.setFromUnitVectors(z, n);
       q.multiply(new THREE.Quaternion().setFromEuler(e.set((rnd() - 0.5) * 2 * tilt, (rnd() - 0.5) * 2 * tilt, rnd() * 6.28)));
-      const s = 1 + (rnd() - 0.5) * 2 * size;
+      let s = 1 + (rnd() - 0.5) * 2 * size;
+      if (room && long) {
+        // a shard points along its own axis, a loop spreads out from the surface
+        const d = id === "crystal" ? z.clone().applyQuaternion(q) : n;
+        s = Math.max(least, Math.min(s, room.reach(p.x, p.y, d.x, d.y) / long));
+      }
       mats.push(new THREE.Matrix4().compose(p.clone().addScaledVector(n, layer * (id === "cereal" ? 0.02 : 0.009)), q, one.setScalar(s)));
     }
   }
   const pal = pieceColors(id, color);
   const core = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
-    color: id === "crystal" ? pal[1] : pal[0].clone().lerp(pal[Math.min(2, pal.length - 1)], 0.5).multiplyScalar(0.35), roughness: 0.8,
+    color: id === "crystal" ? pal[1].clone().multiplyScalar(0.55) : pal[0].clone().lerp(pal[Math.min(2, pal.length - 1)], 0.5).multiplyScalar(0.35), roughness: 0.8,
   }));
   const mesh = new THREE.InstancedMesh(pieceGeometry(id), pieceMaterial(id), mats.length);
   mats.forEach((m, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, pal[Math.floor(rng(seed, i, 9) * pal.length)]); });
@@ -179,7 +185,7 @@ function yarn(points: THREE.Vector3[], out: THREE.Vector3[], width: number): THR
 }
 
 export function yarnLetter(char: string, font: Font, color: string, seed: number): THREE.Group {
-  const { paths, dots } = centreLines(char, font, 0.075);
+  const { paths, dots } = centreLines(char, font, 0.02, 0.028);
   const group = new THREE.Group();
   const mat = new THREE.MeshPhysicalMaterial({
     color, roughness: 0.95, specularIntensity: 0.2, sheen: 1, sheenRoughness: 0.45,
@@ -193,12 +199,14 @@ export function yarnLetter(char: string, font: Font, color: string, seed: number
     const fuzz = furLetter(g, { shells: 5, length: 0.0095, density: 230, clump: 0.1, comb: 0.9, colorA: color, colorB: color }).children[1];
     group.add(fuzz);
   };
-  const W = 0.0165, R = 0.088, step = 40;
+  const W = 0.0165, room = roomFor(char, font)!, step = 40;
+  // wound no thicker than the stroke it follows, or counters close up
+  const girth = (p: THREE.Vector3) => Math.max(0.03, Math.min(0.088, room.half(p.x, p.y) - 0.022));
   const wind = (at: (u: number) => [THREE.Vector3, THREE.Vector3], len: number, closed: boolean, layer: number) => {
     const pitch = layer ? 0.085 : 0.0285, turns = Math.max(3, len / pitch), n = Math.round(turns * step);
     const pts: THREE.Vector3[] = [], outs: THREE.Vector3[] = [], up = new THREE.Vector3(0, 0, 1);
     for (let i = 0; i <= n; i++) {
-      const u = i / n, [c, t] = at(u), side = new THREE.Vector3().crossVectors(up, t).normalize();
+      const u = i / n, [c, t] = at(u), R = girth(c), side = new THREE.Vector3().crossVectors(up, t).normalize();
       const f = u * turns * Math.PI * 2 * (layer ? -1 : 1);
       const end = closed ? 1 : Math.sqrt(Math.max(0.01, 1 - (1 - Math.min(1, (Math.min(u, 1 - u) * len) / R)) ** 2)); // rounded ends
       const wob = 1 + 0.05 * Math.sin(f * 0.37 + seed) + 0.03 * Math.sin(f * 0.13);

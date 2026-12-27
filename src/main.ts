@@ -9,10 +9,10 @@ import { COLORS, isFur, type StyleId } from "./materials";
 import { decode, DEFAULT, RATIOS, encode, rng, type LightId, type Scene } from "./state";
 import { floaters } from "./air";
 import { brief } from "./brief";
-import { inflate, lockUp, outlines, pillowGeometry } from "./press";
+import { blockWeight, inflate, lockUp, outlines, pillowGeometry } from "./press";
 import { Still } from "./still";
 import { makeStudio, RIGS } from "./studio";
-import { buildPanel, LIGHTS, STYLE_NAMES } from "./ui";
+import { buildPanel } from "./ui";
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
 const canvas = $<HTMLCanvasElement>("#stage"), view = $("#view"), status = $("#status");
@@ -114,18 +114,20 @@ async function inflateAll(mine: number): Promise<boolean> {
   const all = letters().map((_, i) => resolved(i));
   const base = `${fontId}|${S.puff}|${S.folds}`;
   if (S.layout === "press") {
-    // hair needs room, so furry letters are pressed as slimmer bodies
-    const slim = (s: StyleId) => (s === "fur" ? -Math.min(0.045, S.furLength * 0.3) : packed(s) ? -0.02 : s === "plush" ? -0.01 : 0.09);
+    // hair and shards need room, so those letters are pressed as slimmer bodies. Glass shows no shading in a
+    // narrow slot, so it stays close to its own outline to be readable
+    const slim = (s: StyleId) => (s === "fur" ? -Math.min(0.045, S.furLength * 0.3) : s === "crystal" ? -0.045 : s === "glass" ? 0.015 : packed(s) ? -0.02 : s === "plush" ? -0.01 : 0.09);
     const id = [base, S.text, S.spacing, S.seed, ...all.map((l) => slim(l.style))].join("|");
     if (block.id === id) return true;
     status.textContent = "Pressing the letters together";
     let i = 0;
+    const heavy = blockWeight(letters(), font, 1);
     const rows = lines().map((row) => {
       let gap = 0;
       return row.flatMap((c) => {
         if (!c.trim()) { gap += 0.22; return []; }
         if (!has(c)) return [];
-        const one = { loops: outlines(c, font, slim(all[i++].style)), rise: middle(c), gap };
+        const one = { loops: outlines(c, font, Math.min(slim(all[i++].style), heavy)), rise: middle(c), gap };
         gap = 0;
         return [one];
       });
@@ -180,7 +182,7 @@ async function rebuild() {
       const id = [pressed ? block.id : "", i, c, style, color, S.puff, S.drip, S.drip ? S.dripColor : "", packed(style) ? S.seed : 0, fur ? `${shells},${hairs},${S.seed},${S.furLength},${S.furDensity},${S.furClump},${S.furComb}` : S.folds, fontId].join("|");
       let obj = kept.get(id);
       if (!obj) {
-        status.textContent = `Building letter ${i + 1} of ${total}`;
+        status.textContent = `Building ${i + 1} of ${total}`;
         if (!manual) await new Promise((ok) => setTimeout(ok)); // keep typing smooth
         if (mine !== job) { for (const [k, o] of fresh) if (!kept.has(k)) clearGroup(o); return; }
         obj = buildLetter(c, font, style, { ...S, res: 144, seam: S.folds, shells, hairs, color, seed: S.seed + i }, foil?.geo);
@@ -259,7 +261,7 @@ function frame() {
 function fit() {
   camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(12 / S.lens)); // full-frame, 24 mm tall
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-  const d = Math.max(span.y / 2 / t, span.x / 2 / (t * camera.aspect)) * (S.floating ? 1.1 : 1.04) + 0.4;
+  const d = Math.max(span.y / 2 / t, span.x / 2 / (t * camera.aspect)) * (S.floating ? 1.05 : 1.02) + 0.25;
   still.focus = d - 0.12;
   still.aperture = S.blur * 0.04 * d;
   const dir = camera.position.clone().sub(controls.target).normalize();
@@ -313,11 +315,8 @@ function exportSize(): [number, number] {
   const [a, b] = RATIOS[S.ratio], k = Math.min(phone ? 2048 : 3840, renderer.capabilities.maxTextureSize) / Math.max(a, b);
   return [Math.round(a * k), Math.round(b * k)];
 }
-/** The line under the picture, like the job details printed outside the trim of a proof. */
-function slug() {
-  const used = [...new Set(letters().map((_, i) => STYLE_NAMES[resolved(i).style]))];
-  $("#slug").textContent = [used.length > 1 ? "Mixed" : used[0], LIGHTS[S.light], `${S.lens}\u00a0mm`, exportSize().join("\u00a0×\u00a0")].filter(Boolean).join("\u2003");
-}
+/** The size the saved picture will have. */
+function slug() { $("#slug").textContent = `${exportSize().join(" × ")} px`; }
 const select = (i: number | null) => { selected = i; syncPanel(); };
 
 let fontId = "fredoka";
@@ -334,7 +333,7 @@ async function useFont(f: File) {
 }
 
 /** Render a finished picture at any size and hand back a PNG. */
-async function picture(w: number, h: number, samples: number, clear = false): Promise<Blob> {
+async function picture(w: number, h: number, samples: number, clear = false, told = (_: number) => {}): Promise<Blob> {
   busy = true;
   wall.visible = !clear;
   still.ao.enabled = !clear; // occlusion is composited over the backdrop, so it needs one
@@ -343,6 +342,7 @@ async function picture(w: number, h: number, samples: number, clear = false): Pr
     size(w, h, 0);
     for (let i = 0; i < samples; i++) {
       still.step(false);
+      told((i + 1) / samples);
       if (!manual && i % 3 === 2) await new Promise((ok) => setTimeout(ok));
     }
     still.present();
@@ -377,7 +377,7 @@ async function save(clear: boolean, button: HTMLButtonElement) {
   const [w, h] = exportSize();
   button.disabled = true; button.textContent = "Rendering";
   try {
-    const data = await picture(w, h, S.blur ? 128 : 64, clear);
+    const data = await picture(w, h, S.blur ? 128 : 64, clear, (f) => { button.textContent = `Rendering ${Math.floor(f * 100)}%`; });
     const file = letters().join("").replace(/[^\p{L}\p{N}]/gu, "") || "scene";
     show(data);
     if (saver) await saver.save({ filename: `vibetype-${file}.png`, data }).catch(() => {}); // declined: the picture is still on screen
@@ -437,8 +437,9 @@ function resize() {
   if (busy) return;
   const dpr = Math.min(devicePixelRatio, 2);
   // what you see is the finished format
-  const [a, b] = RATIOS[S.ratio], room = view.clientWidth < 500 ? 64 : 96; // space for trim marks and slug
-  const k = Math.min((view.clientWidth - room) / a, (view.clientHeight - room) / b);
+  const [a, b] = RATIOS[S.ratio], small = view.clientWidth < 500;
+  // the picture gets all the room, less a margin and the line beneath it
+  const k = Math.min((view.clientWidth - (small ? 32 : 64)) / a, (view.clientHeight - (small ? 64 : 80)) / b);
   canvas.style.width = `${a * k}px`; canvas.style.height = `${b * k}px`;
   size(Math.max(2, Math.round(a * k * dpr)), Math.max(2, Math.round(b * k * dpr)));
 }
@@ -451,7 +452,7 @@ async function start() {
   syncPanel = () => { syncControls(); slug(); };
   resize();
   await rebuild();
-  if (manual) Object.assign(window, { vibe: { set, picture } });
+  if (manual) Object.assign(window, { vibe: { set, picture, draw: (n: number) => { for (let i = 0; i < n; i++) still.step(); } } });
   else {
     new ResizeObserver(resize).observe(view);
     // sharpen while nothing changes, then stop drawing altogether

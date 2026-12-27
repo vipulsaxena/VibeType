@@ -36,13 +36,13 @@ Exact versions are in `package.json`.
 ## How it works
 
 1. The text and every setting live in one JSON object, the `Scene` (`src/state.ts`).
-2. Each letter is built from its font outline: a distance field for most materials, a simulated foil sheet for balloons, centre lines for yarn and chain.
+2. Each letter is built from its font outline: a distance field for most materials, a simulated foil sheet for balloons, centre lines for yarn and chain. Anything that sticks out measures the gap in front of it first, so counters stay open.
 3. `src/still.ts` averages many slightly shifted renders for clean edges, soft shadows and lens blur, then stops drawing.
 
 | Read | For |
 | --- | --- |
 | `CLAUDE.md` | File map, rules, and how to add a material |
-| `DESIGN.md` | Interface design: project codes, tokens and rules |
+| `DESIGN.md` | Interface design: Dieter Rams' principles applied, tokens and rules |
 | `PROMPTS.md` | What to build next |
 
 ## Hosting
@@ -56,4 +56,4 @@ The share-image address in `index.html` is absolute. Change it if the site moves
 
 ## Licences
 
-Fredoka, Instrument Sans and JetBrains Mono are under the SIL Open Font License. The licence texts are in `src/fonts`.
+Fredoka and Instrument Sans are under the SIL Open Font License. The licence texts are in `src/fonts`.

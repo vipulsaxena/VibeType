@@ -17,6 +17,7 @@ export const RIGS: Record<LightId, Rig> = {
     [1, 13, [14.5, 2, 1], 6],
     [9, 3, [3, -10, 8], 1.4, "#ffe9da"],        // bounce
     [12, 5, [0, 5, -14], 3],                    // behind, for glass
+    [15, 5, [1, 7, 15], 1.5, "#fffaf4"],        // broad front fill: lifts gold and fruit colours, sits above the dark flags
   ] },
   strips: { low: "#121317", high: "#3a3d45", flags: false, key: "#ffffff", keyPower: 1.3, panels: [
     [1.2, 18, [-9, 0, 8], 13], [0.7, 18, [-12, 0, 3], 10], [1.2, 18, [9, 0, 8], 13], [0.6, 18, [13, 0, 2], 10],

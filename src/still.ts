@@ -38,7 +38,7 @@ export class Still {
 
   constructor(
     private renderer: THREE.WebGLRenderer,
-    scene: THREE.Scene,
+    private scene: THREE.Scene,
     private camera: THREE.PerspectiveCamera,
     private key: THREE.DirectionalLight,
       ) {
@@ -79,12 +79,14 @@ export class Still {
   step(present = true) {
     const { renderer, camera, key } = this;
     const i = ++this.sample;
+    // clear things let most light through: they cast a shadow in one sample out of four
+    this.scene.traverse((o) => { if (o.userData.clear) o.castShadow = i % 4 === 0; });
     if (i === 1) {
       camera.clearViewOffset();
       key.position.copy(this.keyHome);
     } else {
       camera.setViewOffset(this.w, this.h, halton(i, 2) - 0.5, halton(i, 3) - 0.5, this.w, this.h);
-      const a = halton(i, 5) * Math.PI * 2, r = Math.sqrt(halton(i, 7)) * 1.5;
+      const a = halton(i, 5) * Math.PI * 2, r = Math.sqrt(halton(i, 7)) * 2.1; // width of the softbox
       key.position.copy(this.keyHome).add(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r * 0.6, Math.sin(a) * r * 0.6));
     }
     const home = camera.position.clone();

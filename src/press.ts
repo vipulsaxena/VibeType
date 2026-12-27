@@ -40,18 +40,41 @@ function fatten(D: Float32Array, n: number, cell: number, grow: number) {
   return out.map((v, i) => (after[i] && !before[i] ? grow : v));
 }
 
+/** The most a letter can swell and still read: set by its narrowest openings, so a tight "s" grows less than an "E". */
+function swell(D: Float32Array, n: number, cell: number, grow: number) {
+  const gaps: number[] = [];
+  for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) {
+    const i = x + y * n;
+    if (D[i] > -cell || D[i] < -0.2) continue;
+    if (Math.hypot(D[i + 1] - D[i - 1], D[i + n] - D[i - n]) / (2 * cell) < 0.62) gaps.push(-D[i]);
+  }
+  gaps.sort((a, b) => a - b);
+  const tight = gaps.length ? gaps[Math.floor(gaps.length * 0.3)] : Infinity;
+  return Math.min(grow, Math.max(0.03, 0.03 + (tight - 0.03) * 2.6)); // Fredoka e, s, g: 0.03. Bold capitals: 0.05 and up
+}
+
 /** Distance fields by font and letter: they do not depend on any dial. */
 const fields = new WeakMap<Font, Map<string, ReturnType<typeof glyphField>>>();
 
-/** Outline of a glyph, grown by `grow`, as closed loops around its own centre. Overlapping strokes come out merged. */
-export function outlines(char: string, font: Font, grow: number): Loop[] {
-  const n = 136;
+function fieldOf(char: string, font: Font) {
   let known = fields.get(font);
   if (!known) fields.set(font, (known = new Map()));
-  if (!known.has(char)) known.set(char, glyphField(char, font, n, 0, 0.2));
-  const f = known.get(char);
+  if (!known.has(char)) known.set(char, glyphField(char, font, N, 0, 0.2));
+  return known.get(char) ?? null;
+}
+const N = 136;
+
+/** One weight for a pressed block: no letter swells far past the most delicate one beside it. */
+export function blockWeight(chars: string[], font: Font, grow: number) {
+  const each = [...new Set(chars)].map((c) => fieldOf(c, font)).filter((f) => f !== null).map((f) => swell(f.D, N, (2 * f.half) / N, grow));
+  return Math.min(grow, Math.min(...each) + 0.022);
+}
+
+/** Outline of a glyph, grown by `grow`, as closed loops around its own centre. Overlapping strokes come out merged. */
+export function outlines(char: string, font: Font, grow: number): Loop[] {
+  const n = N, f = fieldOf(char, font);
   if (!f) return [];
-  const { coord } = f, D = fatten(f.D, n, (2 * f.half) / n, grow), next = new Map<number, number>(), pts = new Map<number, [number, number]>();
+  const { coord } = f, cell = (2 * f.half) / n, D = fatten(f.D, n, cell, swell(f.D, n, cell, grow)), next = new Map<number, number>(), pts = new Map<number, [number, number]>();
   // a crossing is named by the grid edge it sits on: horizontal edges are even, vertical ones odd
   const cross = (x: number, y: number, up: number) => {
     const i = x + y * n, id = i * 2 + up, j = up ? i + n : i + 1, t = D[i] / (D[i] - D[j]);

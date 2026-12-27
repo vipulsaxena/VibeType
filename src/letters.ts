@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { Font } from "three/examples/jsm/loaders/FontLoader.js";
 import { chainLetter } from "./chain";
 import { FX_LAYER, furLetter } from "./fur";
-import { coatGeometry, inflatedGeometry, type InflateOptions } from "./inflate";
+import { coatGeometry, inflatedGeometry, roomFor, type InflateOptions } from "./inflate";
 import { rng } from "./state";
 import { packedLetter, yarnLetter } from "./pack";
 import { strandLetter } from "./strands";
@@ -39,7 +39,7 @@ export function buildLetter(char: string, font: Font, style: StyleId, opt: Lette
     const geo = foil ?? solidGeometry(char, font, { res: Math.min(opt.res, 80), seam: 0, puff: opt.puff * 0.8, inset: style === "fur" ? Math.min(0.055, opt.furLength * 0.42) : 0.01 });
     if (geo && style === "fur") return strandLetter(geo, {
       count: opt.hairs, length: opt.furLength, width: 0.3 / opt.furDensity, clump: opt.furClump, comb: opt.furComb, color: opt.color, seed: opt.seed,
-    });
+    }, foil ? null : roomFor(char, font));
     return geo ? furLetter(geo, furOptions(style, opt.shells, opt.color, opt)) : new THREE.Group();
   }
 
@@ -47,7 +47,7 @@ export function buildLetter(char: string, font: Font, style: StyleId, opt: Lette
   if (style === "cereal" || style === "sprinkles" || style === "crystal") {
     const inset = { cereal: 0.05, sprinkles: 0.02, crystal: 0.045 }[style];
     const geo = foil?.toNonIndexed() ?? solidGeometry(char, font, { res: 72, seam: 0, puff: opt.puff, inset });
-    return geo ? packedLetter(geo, style, opt.color, opt.seed) : new THREE.Group();
+    return geo ? packedLetter(geo, style, opt.color, opt.seed, foil ? null : roomFor(char, font)) : new THREE.Group();
   }
 
   const geo = foil ?? solidGeometry(char, font, { res: opt.res, puff: opt.puff, seam: style === "chrome" ? opt.seam : 0 });
@@ -55,7 +55,7 @@ export function buildLetter(char: string, font: Font, style: StyleId, opt: Lette
   const mesh = new THREE.Mesh(geo, makeMaterial(style, opt.color));
   mesh.castShadow = true;
   mesh.receiveShadow = style !== "glass";
-  if (style === "glass") mesh.layers.set(FX_LAYER);
+  if (style === "glass") { mesh.layers.set(FX_LAYER); mesh.userData.clear = true; }
   return mesh;
 }
 

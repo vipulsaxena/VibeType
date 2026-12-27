@@ -15,7 +15,7 @@ export const COLORS: Record<StyleId, string[]> = {
   chrome: ["#f4f5f7"],
   glass: ["#bfe3ff", "#ffc4dd", "#cfc6ff"],
   pearl: ["#f3e9e6"],
-  chain: ["#ffc861"],
+  chain: ["#ffd481"],
   // near-white means "keep the assortment" for the first two
   cereal: ["#fefefe"],
   sprinkles: ["#fefefe"],
@@ -38,6 +38,37 @@ export function furOptions(
     : { shells: Math.round(shells * 0.55), length: 0.045, density: 135, clump: 0.3, comb: 0.4, ...colors };
 }
 
+/**
+ * Thick glass bends light so far at its edges that they show the dark sides of the studio.
+ * Screen-space refraction cannot see those, so the path is lengthened towards the rim.
+ */
+function darkEdges(mat: THREE.MeshPhysicalMaterial, tint: string) {
+  const deep = new THREE.Color(tint), hsl = { h: 0, s: 0, l: 0 };
+  deep.getHSL(hsl);
+  deep.setHSL(hsl.h, Math.min(1, hsl.s * 0.8), 0.34);
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uDeep = { value: deep };
+    s.fragmentShader = "uniform vec3 uDeep;\n" + s.fragmentShader.replace("#include <transmission_fragment>", /* glsl */ `#include <transmission_fragment>
+{
+  float facing = abs(dot(normalize(vNormal), normalize(vViewPosition)));
+  totalDiffuse *= mix(uDeep, vec3(1.0), smoothstep(0.05, 0.62, facing));
+}`).replace("#include <opaque_fragment>", /* glsl */ `
+#ifndef USE_TRANSMISSION
+{
+  // saved without a backdrop: clear in the middle, denser at the rim, highlights at full strength
+  float facing = abs(dot(normalize(vNormal), normalize(vViewPosition)));
+  float film = mix(0.7, 0.16, smoothstep(0.05, 0.62, facing));
+  float shine = max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b));
+  diffuseColor.a = clamp(film + shine, 0.0, 1.0);
+  outgoingLight = (uDeep * film + totalSpecular) / max(film + shine, 1e-3);
+}
+#endif
+#include <opaque_fragment>`);
+  };
+  mat.customProgramCacheKey = () => "vibe-glass";
+  return mat;
+}
+
 /** Fresh material per letter so colours can vary within a style. */
 export function makeMaterial(style: SolidId, tint: string): THREE.MeshPhysicalMaterial {
   switch (style) {
@@ -46,12 +77,11 @@ export function makeMaterial(style: SolidId, tint: string): THREE.MeshPhysicalMa
         color: tint, metalness: 1, roughness: 0.03, envMapIntensity: 1.15,
       });
     case "glass":
-      return new THREE.MeshPhysicalMaterial({
-        color: "#ffffff", roughness: 0.015, transmission: 1, thickness: 0.3, ior: 1.5,
-        dispersion: 6, attenuationColor: new THREE.Color(tint), attenuationDistance: 0.9,
-        iridescence: 0.7, iridescenceIOR: 1.3, iridescenceThicknessRange: [180, 620],
-        specularIntensity: 1, envMapIntensity: 1.9,
-      });
+      return darkEdges(new THREE.MeshPhysicalMaterial({
+        color: "#ffffff", roughness: 0.015, transmission: 1, thickness: 0.42, ior: 1.5,
+        dispersion: 5, attenuationColor: new THREE.Color(tint), attenuationDistance: 0.55,
+        specularIntensity: 1, envMapIntensity: 1.5,
+      }), tint);
     case "balloon":
       return new THREE.MeshPhysicalMaterial({
         color: tint, roughness: 0.34, ior: 1.9, clearcoat: 1, clearcoatRoughness: 0.02,
@@ -64,7 +94,7 @@ export function makeMaterial(style: SolidId, tint: string): THREE.MeshPhysicalMa
       });
     case "chain":
       return new THREE.MeshPhysicalMaterial({
-        color: tint, metalness: 1, roughness: 0.12, envMapIntensity: 2,
+        color: tint, metalness: 1, roughness: 0.16, envMapIntensity: 1.8,
       });
   }
 }
