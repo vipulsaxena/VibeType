@@ -357,6 +357,21 @@ const tests = {
     assert.equal(await page.inputValue("textarea"), "u");
     assert.deepEqual(trouble, []);
   },
+  async "takes a finger with Unity"(open) {
+    if (!existsSync("dist/unity/page/Build/VibeType.loader.js")) return; // only where Unity was built
+    const { page, trouble } = await open(scene({ text: "u" }), { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, "unity/page/index.html");
+    page.on("dialog", (d) => { trouble.push(d.message()); d.dismiss(); });
+    await page.touchscreen.tap(195, 200);
+    await page.fill("textarea", "o");
+    await page.keyboard.press("Tab");
+    await page.touchscreen.tap(195, 200);
+    await page.waitForTimeout(500);
+    assert.deepEqual(trouble, []);
+    const breaks = (stack) => page.evaluate((stack) => { dispatchEvent(new ErrorEvent("error", { message: "broken", error: Object.assign(new Error("broken"), { stack }) })); return !document.querySelector("#fix").hidden; }, stack);
+    assert.equal(await breaks("at main.js:1"), false, "an error elsewhere is not the engine’s");
+    assert.equal(await breaks("at wasm://wasm/1:wasm-function[1]"), true, "a broken engine offers the way back");
+    assert.equal(trouble.some((t) => /Unity content/.test(t)), false, "and shows no alert of its own");
+  },
   async "fits a small phone, in the dark"(open) {
     const { page } = await open(scene({}), { viewport: { width: 320, height: 640 }, colorScheme: "dark" });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);

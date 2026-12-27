@@ -197,7 +197,7 @@ Static files on Cloudflare Workers, configured in `wrangler.jsonc`, with respons
 
 - **From GitHub:** the Worker `vibetype` is connected to `main`, with build command `npm run build` and deploy command `npx wrangler deploy`. So far a merge has not started a build by itself: check in the Cloudflare dashboard, and start it there if needed.
 - **From your computer:** `npm run deploy`. It asks you to sign in the first time.
-- **Unity engine:** the finished engine is in the repository (`public/unity`, about 5 MB), so every deploy takes it along. It runs in the visitor’s browser, and is only downloaded by people who switch to it. `.github/workflows/unity.yml` publishes a site with both to GitHub Pages, once the owner has added a Unity licence.
+- **Unity engine:** the finished engine is in the repository (`public/unity`, about 5 MB), so every deploy takes it along. It runs in the visitor’s browser, and is only downloaded by people who switch to it. `.github/workflows/unity.yml` publishes a site with both to GitHub Pages, once the owner has added a Unity licence and turned Pages on.
 
 The share-image address in `index.html` is absolute. Change it if the site moves to another domain.
 

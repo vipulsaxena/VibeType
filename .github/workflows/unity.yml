@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 90
     outputs:
       ready: ${{ steps.licence.outputs.ready }}
+      pages: ${{ steps.pages.outputs.on }}
     env:
       UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
     steps:
@@ -57,13 +58,19 @@ jobs:
           mkdir -p public/unity/page/Build
           cp unity/build/WebGL/VibeType/Build/* unity/build/VibeType.programs.json unity/build/VibeType.sum.txt public/unity/page/Build/
           npm run build
+      - id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" --silent; then echo "on=yes" >> "$GITHUB_OUTPUT"
+          else echo "::notice::GitHub Pages is off, so nothing is published there. The main address does not need it."; fi
       - uses: actions/upload-pages-artifact@v3
-        if: steps.licence.outputs.ready
+        if: steps.licence.outputs.ready && steps.pages.outputs.on
         with:
           path: dist
   publish:
     needs: build
-    if: needs.build.outputs.ready && github.ref == 'refs/heads/main'
+    if: needs.build.outputs.ready && needs.build.outputs.pages && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
