@@ -1,7 +1,8 @@
 // Writes the shaders Unity draws with. The main studio is opened in a browser and draws every material, element, place and
 // weather once; each shader it used is written down in a form Unity can take. So there is one description of every surface.
-// `npm run unity:shaders`, before Unity builds. `unity/Assets/Resources` and `unity/build` are made, never edited.
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+// `npm run unity:shaders`, before Unity builds; `npm run unity:check` only says whether the finished engine is still up to date. `unity/Assets/Resources` and `unity/build` are made, never edited.
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 import { createServer } from "vite";
 
@@ -165,15 +166,27 @@ ENDGLSL
 ` };
 }
 
-mkdirSync(out, { recursive: true });
-for (const f of readdirSync(out)) if (/^S\d+\.shader/.test(f)) rmSync(new URL(f, out));
-const programs = {}, same = new Map();
+const programs = {}, same = new Map(), files = [];
 for (const [key, code] of [...found].sort(([a], [b]) => (a < b ? -1 : 1))) {
   const whole = code.join("\0");
-  if (!same.has(whole)) { const id = same.size, made = forUnity(code, id); writeFileSync(new URL(`S${id}.shader`, out), made.text); same.set(whole, made.program); }
+  if (!same.has(whole)) { const id = same.size, made = forUnity(code, id); files.push([`S${id}.shader`, made.text]); same.set(whole, made.program); }
   programs[key] = same.get(whole);
 }
+// everything the engine is made from, as one sum: it stands beside the finished engine, and tells whether that is still the right one
+const sum = createHash("sha256").update(JSON.stringify([files, programs]));
+for (const f of ["Scripts/Studio.cs", "Plugins/Bridge.jslib", "Editor/WebBuild.cs"]) sum.update(readFileSync(new URL(`Assets/${f}`, import.meta.url)));
+const now = sum.digest("hex");
+if (process.argv.includes("--check")) {
+  const at = new URL("../public/unity/page/Build/VibeType.sum.txt", import.meta.url), built = existsSync(at) ? readFileSync(at, "utf8").trim() : "";
+  if (built !== now) { console.error("The Unity engine is older than the materials it draws. Run npm run build:unity on a computer with Unity, and commit public/unity."); process.exit(1); }
+  console.log("The Unity engine is up to date");
+  process.exit();
+}
+mkdirSync(out, { recursive: true });
+for (const f of readdirSync(out)) if (/^S\d+\.shader/.test(f)) rmSync(new URL(f, out));
+for (const [name, text] of files) writeFileSync(new URL(name, out), text);
 mkdirSync(new URL("build/", import.meta.url), { recursive: true });
 writeFileSync(new URL("build/VibeType.programs.json", import.meta.url), JSON.stringify(programs));
+writeFileSync(new URL("build/VibeType.sum.txt", import.meta.url), now + "\n");
 console.log(`${same.size} shaders for ${found.size} kinds of thing`);
 process.exit();

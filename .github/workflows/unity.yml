@@ -55,7 +55,7 @@ jobs:
       - if: steps.licence.outputs.ready
         run: |
           mkdir -p public/unity/page/Build
-          cp unity/build/WebGL/VibeType/Build/* unity/build/VibeType.programs.json public/unity/page/Build/
+          cp unity/build/WebGL/VibeType/Build/* unity/build/VibeType.programs.json unity/build/VibeType.sum.txt public/unity/page/Build/
           npm run build
       - uses: actions/upload-pages-artifact@v3
         if: steps.licence.outputs.ready

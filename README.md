@@ -106,7 +106,7 @@ In a browser both draw through WebGL 2, so Unity does not make the picture bette
 - **Output:** PNG up to 3840 px on the long side (2048 px on touch devices), optionally with a transparent background; a link that carries the whole scene; a written image prompt
 - **Video:** MP4, 1080 px on the short side, 30 frames a second. Film by hand for up to 20 s. Every frame is drawn again afterwards, so it is smooth from a slow phone too. Share opens the phone’s own share sheet
 - **Felt and forgiving:** small taps under the finger on touch devices, soft transitions, and a way on beside every error message. A failed video keeps its take
-- **Render engine:** Three.js or Unity, under Fine-tune, with the same scene. It shows where the Unity engine has been built
+- **Render engine:** Three.js or Unity, under Fine-tune, with the same scene. Without the finished Unity engine the switch is hidden
 - **Undo:** 50 steps, with the Undo key or Ctrl/Cmd+Z
 
 ## Tech stack
@@ -166,7 +166,8 @@ Needs Node 22.19 or newer (`.node-version`), and a browser with WebGL 2.
 | `npm run dev` | Local server |
 | `npm run check` | Types, lint, unit tests and the browser test. Run it before every commit |
 | `npm run build` | Static files in `dist` |
-| `npm run build:unity` | The Unity engine, into `public/unity`. Needs Unity 6. Again after every change to a shader, material, element, place or weather |
+| `npm run build:unity` | The Unity engine, into `public/unity`. Needs Unity 6. Again after every change to a shader, material, element, place or weather, and commit the result |
+| `npm run unity:check` | Whether the Unity engine is still up to date. Needs no Unity |
 | `npm run deploy` | Build and publish. Changes the live site |
 
 **To see your work without clicking:** open `/?manual`. It stops the draw loop and gives you `vibe.set(patch)` to change the scene, `vibe.picture(w, h, samples, transparent)` for a finished picture and `vibe.draw(samples)` for the live view. Always look at the picture: tests cannot tell whether it is beautiful.
@@ -196,7 +197,7 @@ Static files on Cloudflare Workers, configured in `wrangler.jsonc`, with respons
 
 - **From GitHub:** the Worker `vibetype` is connected to `main`, with build command `npm run build` and deploy command `npx wrangler deploy`. So far a merge has not started a build by itself: check in the Cloudflare dashboard, and start it there if needed.
 - **From your computer:** `npm run deploy`. It asks you to sign in the first time.
-- **Unity engine:** it is not in the repository. A deploy from a computer where it was built takes it along; one made by Cloudflare from GitHub goes without it, and the switch stays hidden. `.github/workflows/unity.yml` publishes a site with both to GitHub Pages, once the owner has added a Unity licence.
+- **Unity engine:** the finished engine is in the repository (`public/unity`, about 5 MB), so every deploy takes it along. It runs in the visitor’s browser, and is only downloaded by people who switch to it. `.github/workflows/unity.yml` publishes a site with both to GitHub Pages, once the owner has added a Unity licence.
 
 The share-image address in `index.html` is absolute. Change it if the site moves to another domain.
 

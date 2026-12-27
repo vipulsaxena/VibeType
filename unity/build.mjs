@@ -26,5 +26,5 @@ const to = here("../public/unity/page/Build");
 rmSync(to, { recursive: true, force: true });
 mkdirSync(to, { recursive: true });
 cpSync(made, to, { recursive: true });
-cpSync(here("build/VibeType.programs.json"), `${to}/VibeType.programs.json`);
-console.log("Unity is built. The switch is under Fine-tune, Render engine.");
+for (const f of ["VibeType.programs.json", "VibeType.sum.txt"]) cpSync(here(`build/${f}`), `${to}/${f}`);
+console.log("Unity is built. The switch is under Fine-tune, Render engine. Commit public/unity, so that the site gets it.");

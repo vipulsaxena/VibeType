@@ -1,6 +1,6 @@
 # The Unity render engine
 
-The same studio, drawn by Unity 6. Panel, Generate, letters, elements, places, weather, floating, pictures and videos are all there, and a picture looks the same with either engine. The switch is under Fine-tune, Render engine. It only shows where Unity has been built.
+The same studio, drawn by Unity 6. Panel, Generate, letters, elements, places, weather, floating, pictures and videos are all there, and a picture looks the same with either engine. The switch is under Fine-tune, Render engine. Without the finished engine in `public/unity` it is hidden.
 
 **Status (December 2026):** built and seen running with Unity 6000.7.1f1 on a Mac, in Chrome. 54 scenes, one for every material, print, element, place and weather, and 149 random ones from Generate were drawn by both engines and compared: on average no more than about 1 step of 255 apart. Not tried yet: the GitHub workflow with this version, phones, Safari and Firefox.
 
@@ -10,9 +10,9 @@ The same studio, drawn by Unity 6. Panel, Generate, letters, elements, places, w
 npm run build:unity
 ```
 
-Needs [Unity 6](https://unity.com/download) with Web Build Support and a licence, the free personal one is enough. It takes about a minute, more the first time. It finds the newest Unity 6 in Unity Hub on a Mac; elsewhere say where it is with `UNITY=/path/to/Unity`. The result goes to `public/unity/page/Build`, which is not in the repository: `npm run dev`, `npm run build` and `npm run deploy` take it along from there.
+Needs [Unity 6](https://unity.com/download) with Web Build Support and a licence, the free personal one is enough. It takes about a minute, more the first time. It finds the newest Unity 6 in Unity Hub on a Mac; elsewhere say where it is with `UNITY=/path/to/Unity`. The result goes to `public/unity/page/Build`. **Commit it:** the live site is built from the repository, by machines without Unity.
 
-**Run it again after changing a shader, a material, an element, a place or the weather.** Otherwise Unity still draws the old one, or leaves the new one out and says so in the console.
+**Run it again after changing a shader, a material, an element, a place or the weather.** Otherwise Unity still draws the old one, or leaves the new one out and says so in the console. `npm run unity:check` tells whether it is needed, and GitHub checks it on every push.
 
 ## How it works
 

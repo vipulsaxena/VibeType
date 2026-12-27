@@ -31,7 +31,7 @@ Folders only import downwards: `app` and `ui` may use everything, `studio` and `
 5. say what can be more or less of it: either it holds air (`puff`, the Inflate dial), or it gets a size and an amount in `TRAITS` (`styles.ts`), with a `userData.tune` when that can change in place. The top of each range must still be readable
 
 6. say what floats around it when the person has not chosen: its line in `MATCH` (`state.ts`)
-7. a material that changes its shader has its own `customProgramCacheKey`. Then `npm run build:unity`, and look at it with Unity too
+7. a material that changes its shader has its own `customProgramCacheKey`. Then `npm run build:unity`, look at it with Unity too, and commit `public/unity`. GitHub fails when it is out of date (`npm run unity:check`); the same goes for any change to a shader
 
 An element around the word gets an `ElementId`, its shapes in `studio/elements.ts`, a name in `ui/panel.ts`, a picture `ui/materials/around-<id>.webp` (168 px, transparent) and a line in `brief.ts`.
 
