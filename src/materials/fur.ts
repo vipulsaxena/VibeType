@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { AIR, WIND_GLSL } from "./wind";
 
 /**
  * Real-time fur by shell texturing (Lengyel et al. 2001), done in one instanced draw.
@@ -23,7 +24,7 @@ export type FurOptions = {
 /** Fur and glass sit on this layer so the ambient-occlusion pass can skip them. */
 export const FX_LAYER = 1;
 
-const VERT_HEAD = /* glsl */ `
+const VERT_HEAD = WIND_GLSL + /* glsl */ `
 uniform float uShells, uLen, uComb;
 varying float vH;
 varying vec3 vObjPos, vObjN, vHairView;
@@ -40,6 +41,7 @@ float h = 1.0 - float(gl_InstanceID) / uShells;   // outermost first: hidden roo
 vec3 nObj = normalize(normal);
 vec3 down = normalize(transpose(mat3(modelMatrix)) * vec3(0.0, -1.0, 0.0));
 vec3 lean = combField(position) * 0.45 * uComb + down * 0.55 * uComb;
+lean += transpose(mat3(modelMatrix)) * uWind * gustAt((modelMatrix * vec4(position, 1.0)).xyz) * (1.6 + 0.4 * sin(uTime * 5.0 + position.x * 23.0 + position.y * 17.0));
 lean -= nObj * dot(lean, nObj);                 // slide along the surface, never into it
 transformed += (nObj * h + lean * h * h) * uLen;
 vHairView = normalize(normalMatrix * (nObj + lean * 2.0 * h));
@@ -131,6 +133,7 @@ export function furLetter(geo: THREE.BufferGeometry, opt: FurOptions): THREE.Gro
   skin.layers.set(FX_LAYER);
 
   const uniforms = {
+    ...AIR,
     uShells: { value: opt.shells },
     uLen: { value: opt.length },
     uDensity: { value: opt.density },

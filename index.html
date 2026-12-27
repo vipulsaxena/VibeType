@@ -15,8 +15,8 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="The words “vibe type” built from sprinkles, with chocolate poured over the top" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#e6e6e4" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
     <link rel="icon" type="image/png" href="/icon.png" />
     <link rel="apple-touch-icon" href="/icon.png" />
     <link rel="preload" as="font" type="font/woff2" href="/src/fonts/instrument-sans-latin.woff2" crossorigin />
@@ -25,8 +25,10 @@
     <main id="view">
       <div id="sheet">
         <canvas id="stage" role="img" aria-label="3D text preview. Drag to orbit, tap a letter to edit it."></canvas>
+        <div id="mark" hidden></div>
         <p id="status" role="status">Setting the type</p>
         <p id="slug"></p>
+        <button id="play" type="button" hidden>Pause</button>
       </div>
     </main>
     <dialog id="result" aria-label="Finished picture">

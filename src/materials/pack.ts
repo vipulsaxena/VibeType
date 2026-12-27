@@ -2,8 +2,8 @@ import * as THREE from "three";
 import type { Font } from "three/examples/jsm/loaders/FontLoader.js";
 import { centreLines } from "./chain";
 import { furLetter, FX_LAYER } from "./fur";
-import { roomFor, type Room } from "./inflate";
-import { rng } from "./state";
+import { roomFor, type Room } from "../type/inflate";
+import { rng } from "../scene/random";
 
 /** Letters built out of things: pieces packed over the form, or yarn wound around every stroke. */
 export type PieceId = "cereal" | "sprinkles" | "crystal";

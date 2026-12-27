@@ -1,10 +1,15 @@
 {
   "name": "vibetype",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:browser": "npm run build && node tests/browser/smoke.mjs",
+    "check": "npm run typecheck && npm run lint && npm test && npm run test:browser",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy"
@@ -15,11 +20,16 @@
   },
   "devDependencies": {
     "@types/delaunator": "^5.0.3",
+    "@types/node": "^26.6.12",
     "@types/opentype.js": "^1.3.10",
     "@types/three": "^0.170.0",
+    "eslint": "^10.17.0",
     "opentype.js": "^2.0.2",
+    "playwright": "^1.63.0",
     "typescript": "^5.6.0",
+    "typescript-eslint": "^8.77.0",
     "vite": "^6.0.0",
+    "vitest": "^5.1.2",
     "wrangler": "^4.0.0"
   },
   "engines": {

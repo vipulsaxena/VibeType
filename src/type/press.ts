@@ -1,55 +1,11 @@
 import * as THREE from "three";
 import type { Font } from "three/examples/jsm/loaders/FontLoader.js";
 import { inflateFoil, type FoilJob, type Loop, type Pillow } from "./foil";
-import { glyphField } from "./inflate";
-
-/** Empty cells that cannot be reached from the edge of the grid, which means counters. */
-function enclosed(D: Float32Array, n: number) {
-  const open = new Uint8Array(n * n), stack = [0];
-  open[0] = 1;
-  while (stack.length) {
-    const i = stack.pop()!, x = i % n;
-    for (const j of [x ? i - 1 : -1, x < n - 1 ? i + 1 : -1, i - n, i + n]) if (j >= 0 && j < D.length && !open[j] && D[j] <= 0) { open[j] = 1; stack.push(j); }
-  }
-  return open.map((o, i) => +(!o && D[i] <= 0));
-}
-
-const SLOT = 0.017;
-/**
- * Make strokes heavier, but leave a thin slot along the middle of every counter and every gap between
- * arms, so the letter stays readable. A round counter ends as a pinhole, as on a real foil balloon.
- */
-function fatten(D: Float32Array, n: number, cell: number, grow: number) {
-  if (grow <= 0) return D.map((d) => d + grow);
-  // the middle of a gap is where the distance to ink stops rising: both sides are equally near
-  const mid: number[] = [];
-  for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) {
-    const i = x + y * n;
-    if (D[i] > -cell || -D[i] > grow + SLOT) continue;
-    if (Math.hypot(D[i + 1] - D[i - 1], D[i + n] - D[i - n]) / (2 * cell) < 0.62) mid.push(x, y, Math.min(SLOT, -D[i] * 0.6));
-  }
-  const out = D.map((d, i) => {
-    if (d + grow <= 0) return d + grow;
-    const x = i % n, y = Math.floor(i / n);
-    let near = Infinity;
-    for (let k = 0; k < mid.length; k += 3) near = Math.min(near, Math.hypot(x - mid[k], y - mid[k + 1]) * cell - mid[k + 2]);
-    return Math.min(d + grow, near);
-  });
-  // a shallow notch in the outside edge can get cut off and turn into a hole the letter never had: fill it
-  const before = enclosed(D, n), after = enclosed(out, n);
-  return out.map((v, i) => (after[i] && !before[i] ? grow : v));
-}
+import { fatten, glyphField, tightest } from "./inflate";
 
 /** The most a letter can swell and still read: set by its narrowest openings, so a tight "s" grows less than an "E". */
 function swell(D: Float32Array, n: number, cell: number, grow: number) {
-  const gaps: number[] = [];
-  for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) {
-    const i = x + y * n;
-    if (D[i] > -cell || D[i] < -0.2) continue;
-    if (Math.hypot(D[i + 1] - D[i - 1], D[i + n] - D[i - n]) / (2 * cell) < 0.62) gaps.push(-D[i]);
-  }
-  gaps.sort((a, b) => a - b);
-  const tight = gaps.length ? gaps[Math.floor(gaps.length * 0.3)] : Infinity;
+  const tight = tightest(D, n, cell);
   return Math.min(grow, Math.max(0.03, 0.03 + (tight - 0.03) * 2.6)); // Fredoka e, s, g: 0.03. Bold capitals: 0.05 and up
 }
 

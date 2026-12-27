@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import type { StyleId } from "./materials";
-import { BACKDROPS, INTERACTIONS, type LightId, type Scene } from "./state";
+import type { StyleId } from "../materials/styles";
+import { BACKDROPS, INTERACTIONS, type LightId, type Scene, type SetId } from "./state";
 
 const MATERIAL: Record<StyleId, string> = {
   fur: "long soft faux fur, every hair visible, clumped and combed", plush: "short dense plush pile", balloon: "glossy inflated foil with puckered seams",
@@ -11,6 +11,11 @@ const MATERIAL: Record<StyleId, string> = {
 const LIGHT: Record<LightId, string> = {
   softbox: "Bold commercial studio, large overhead softbox", strips: "Dramatic dark studio, long vertical strip lights",
   gels: "Neon glow, blue and pink gels from either side", daylight: "Bright sunlit studio, hard warm sun and open sky fill",
+};
+const PLACE: Record<SetId, (color: string) => string> = {
+  wall: (c) => `clean ${c} studio backdrop with a soft pool of light`, silk: (c) => `heavy ${c} satin hanging in long flowing folds`,
+  water: (c) => `the letters stand on calm ${c} water that mirrors them up to the horizon, soft ${c} sky, low sun behind`,
+  meadow: (c) => `the letters stand in a field of long ${c} grass fading into haze, soft ${c} sky, low sun behind`,
 };
 const LOOSE: Partial<Record<StyleId, string>> = { cereal: "cereal loops", sprinkles: "sprinkles", crystal: "ice shards" };
 
@@ -28,12 +33,13 @@ export function brief(S: Scene, letters: { char: string; style: StyleId; color: 
   const action = [
     S.drip && `${liquid} is poured over the tops of the letters. It clings to the material, webs between strokes and runs down in long, heavy, rounded drips without covering any letter's shape.`,
     S.floating && `Loose ${loose} hang in the air around the word, some close to the lens and softly out of focus.`,
+    S.wind > 0.05 && `A ${S.wind > 0.66 ? "strong wind" : S.wind > 0.33 ? "steady breeze" : "light breeze"} blows towards the ${["right", "upper right", "top", "upper left", "left", "lower left", "bottom", "lower right"][(Math.round(S.windAngle / 45) + 8) % 8]}, and everything soft or loose moves with it.`,
   ].filter(Boolean).join(" ");
   return [
     `Create a hyper-realistic 3D typography artwork of the exact ${/\s/.test(S.text.trim()) ? "phrase" : "word"} “${rows.join(" ")}”${rows.length > 1 ? `, set on ${rows.length} lines: ${rows.map((r) => `“${r}”`).join(", ")}` : ""}.`,
     `The letters are enormous, bold, and fully three-dimensional. They are constructed entirely from ${material}, with every surface densely packed with individually detailed material elements showing realistic texture, variation, and depth.`
       + (used.length > 1 ? ` Letter by letter: ${letters.map((l) => `${l.char}: ${MATERIAL[l.style]}`).join("; ")}.` : ""),
     action,
-    `Lighting: ${LIGHT[S.light]} – commercial studio quality with strong key light, soft fill, and rim light for sculptural definition. Soft contact shadows.\nBackground: clean ${back ? `${back} (${S.backdrop})` : S.backdrop} studio backdrop with subtle depth.\nStyle: extreme macro detail, photorealistic materials, realistic physics, premium product advertising photography, ${S.lens} mm lens, sharp focus on the lettering, 8K quality, perfectly readable typography, high visual impact.\nAspect ratio: ${S.ratio}.`,
+    `Lighting: ${LIGHT[S.light]} – commercial studio quality with strong key light, soft fill, and rim light for sculptural definition. Soft contact shadows.\nBackground: ${PLACE[S.set](back ? `${back} (${S.backdrop})` : S.backdrop)}.\nStyle: extreme macro detail, photorealistic materials, realistic physics, premium product advertising photography, ${S.lens} mm lens, sharp focus on the lettering, 8K quality, perfectly readable typography, high visual impact.\nAspect ratio: ${S.ratio}.`,
   ].filter(Boolean).join("\n\n");
 }

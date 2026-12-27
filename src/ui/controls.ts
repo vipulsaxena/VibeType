@@ -1,0 +1,137 @@
+import * as THREE from "three";
+import { AIR, gustAt } from "../materials/wind";
+import type { Scene } from "../scene/state";
+
+/** The parts every panel is made of. DESIGN.md says when to use which. */
+export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, kids: (Node | string)[] = []) => {
+  const n = document.createElement(tag);
+  Object.assign(n, props);
+  n.append(...kids);
+  return n;
+};
+export const btn = (label: string, onclick: () => void, className = "") => el("button", { type: "button", textContent: label, onclick, className });
+
+
+type Num = { [K in keyof Scene]: Scene[K] extends number ? K : never }[keyof Scene];
+const percent = (v: number) => `${Math.round(v * 100)}%`;
+
+/** Words to choose from. */
+export const grid = (columns: number, ...kids: Node[]) => { const g = el("div", { className: "grid" }, kids); g.style.setProperty("--n", String(columns)); return g; };
+export const row = (...kids: Node[]) => el("div", { className: "row" }, kids);
+/** A named group. `state` sits on the same line as the name. */
+export function group(title: string, kids: (Node | string)[], state: Node[] = []) {
+  const name = el("h2", { textContent: title });
+  return el("section", {}, [state.length ? el("div", { className: "head" }, [name, ...state]) : name, ...kids]);
+}
+
+/** Controls that follow the scene. `sync` brings all of them up to date. */
+export class Controls {
+  private syncs: (() => void)[] = [];
+  constructor(private get: () => Scene, private set: (patch: Partial<Scene>) => void) {}
+
+  sync = () => this.syncs.forEach((f) => f());
+  follow(f: () => void) { this.syncs.push(f); }
+
+  /** A key that stays down while `on` holds. */
+  press(b: HTMLButtonElement, on: () => boolean) { this.follow(() => b.setAttribute("aria-pressed", String(on()))); return b; }
+
+  /** Controls that would do nothing right now are not shown. One that is in use never vanishes under the hand. */
+  when<T extends HTMLElement>(n: T, on: () => boolean) { this.follow(() => { if (!n.contains(document.activeElement)) n.hidden = !on(); }); return n; }
+
+  choice<T extends string>(names: Record<T, string>, key: "layout" | "light" | "set", columns: number) {
+    return grid(columns, ...(Object.keys(names) as T[]).map((id) => this.press(btn(names[id], () => this.set({ [key]: id } as Partial<Scene>)), () => (this.get()[key] as string) === id)));
+  }
+
+  /** A value on a tuning scale. */
+  dial(label: string, key: Num, min: number, max: number, step: number, show = percent) {
+    const i = el("input", { type: "range", min: String(min), max: String(max), step: String(step) });
+    const out = el("output");
+    i.oninput = () => this.set({ [key]: Number(i.value) });
+    this.follow(() => { i.value = String(this.get()[key]); out.textContent = show(this.get()[key]).replace("-", "−"); i.setAttribute("aria-valuetext", out.textContent); });
+    return el("label", { className: "dial" }, [label, i, out]);
+  }
+
+  /** Turn it to where the light should come from. A range input inside carries the keyboard and screen readers. */
+  knob(out: HTMLElement) {
+    const LIMIT = 80, cap = el("span", { className: "cap" });
+    const i = el("input", { type: "range", min: String(-LIMIT), max: String(LIMIT), step: "1" });
+    i.setAttribute("aria-label", "Light from");
+    const dots = Array.from({ length: 9 }, (_, k) => { const d = el("i"); d.style.setProperty("--at", `${(k - 4) * 20}deg`); return d; });
+    const k = el("div", { className: "turn knob" }, [...dots, cap, i]);
+    const turn = (deg: number) => this.set({ lightAngle: -Math.max(-LIMIT, Math.min(LIMIT, Math.round(deg))) }); // on screen, right is positive
+    i.oninput = () => turn(Number(i.value));
+    const follow = (e: PointerEvent) => {
+      const r = k.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = r.top + r.height / 2 - e.clientY;
+      if (Math.hypot(x, y) > 6) turn(Math.atan2(x, y) * 180 / Math.PI);
+    };
+    k.onpointerdown = (e) => { e.preventDefault(); i.focus({ focusVisible: false } as FocusOptions); k.setPointerCapture(e.pointerId); follow(e); };
+    k.onpointermove = (e) => { if (k.hasPointerCapture(e.pointerId)) follow(e); };
+    this.follow(() => {
+      const deg = -this.get().lightAngle;
+      i.value = String(deg);
+      out.textContent = Math.round(deg) ? `${Math.abs(Math.round(deg))}° ${deg < 0 ? "left" : "right"}` : "Front";
+      i.setAttribute("aria-valuetext", out.textContent);
+      k.style.setProperty("--turn", `${deg}deg`);
+      dots.forEach((d, n) => d.classList.toggle("on", n === Math.round(deg / 20) + 4));
+    });
+    return k;
+  }
+
+  /**
+   * A dish of dots with a puck in it: push the puck to where the air should go, further out for more. The dots show
+   * the gusts as they pass. Two range inputs inside carry the keyboard and screen readers.
+   */
+  dish(out: HTMLElement) {
+    const REACH = 44, puck = el("span", { className: "puck" }), canvas = el("canvas", { width: 232, height: 232 }), g = canvas.getContext("2d")!;
+    const range = (name: string, min: number, max: number, step: number) => { const i = el("input", { type: "range", min: String(min), max: String(max), step: String(step) }); i.setAttribute("aria-label", name); return i; };
+    const force = range("Wind strength", 0, 100, 5), way = range("Wind direction", -180, 180, 15);
+    const pad = el("div", { className: "turn" }, [canvas, puck, force, way]);
+    force.oninput = () => this.set({ wind: Number(force.value) / 100 });
+    way.oninput = () => this.set({ windAngle: Number(way.value) });
+    const push = (e: PointerEvent) => {
+      const r = pad.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = r.top + r.height / 2 - e.clientY, far = Math.min(1, Math.hypot(x, y) / REACH);
+      if (far < 0.12) this.set({ wind: 0 }); // the middle is still, and easy to hit
+      else this.set({ wind: Math.round(far * 100) / 100, windAngle: Math.round(Math.atan2(y, x) * 180 / Math.PI) });
+    };
+    pad.onpointerdown = (e) => { e.preventDefault(); force.focus({ focusVisible: false } as FocusOptions); pad.setPointerCapture(e.pointerId); push(e); };
+    pad.onpointermove = (e) => { if (pad.hasPointerCapture(e.pointerId)) push(e); };
+
+    const p = new THREE.Vector3(), N = 6;
+    const draw = () => {
+      g.clearRect(0, 0, 232, 232);
+      g.fillStyle = getComputedStyle(pad).color;
+      const w = AIR.uWind.value;
+      for (let a = -N; a <= N; a++) for (let b = -N; b <= N; b++) {
+        const off = Math.hypot(a, b) / N;
+        if (off > 1.03) continue;
+        const gust = gustAt(p.set(a * 0.22, b * 0.22, 0));
+        g.globalAlpha = Math.min(1, 0.28 + gust * 0.75);
+        g.beginPath();
+        g.arc(116 + a * 17.4 + w.x * gust * 9, 116 - b * 17.4 - w.y * gust * 9, 2.3 + gust * 3.6, 0, 7);
+        g.fill();
+      }
+    };
+    const NAMES = ["right", "up right", "up", "up left", "left", "down left", "down", "down right"];
+    this.follow(() => {
+      const S = this.get(), a = S.windAngle * Math.PI / 180, name = NAMES[(Math.round(S.windAngle / 45) + 8) % 8];
+      force.value = String(Math.round(S.wind * 100)); way.value = String(S.windAngle);
+      force.setAttribute("aria-valuetext", S.wind ? percent(S.wind) : "Still"); way.setAttribute("aria-valuetext", name);
+      out.textContent = S.wind ? percent(S.wind) : "Still";
+      puck.style.setProperty("--x", `${Math.cos(a) * S.wind * REACH}px`);
+      puck.style.setProperty("--y", `${-Math.sin(a) * S.wind * REACH}px`);
+      draw();
+    });
+    this.live.push(draw);
+    return pad;
+  }
+
+  private live: (() => void)[] = [];
+  /** Call while the air moves. */
+  frame = () => this.live.forEach((f) => f());
+
+  /** An instrument with its name and reading under it. */
+  gauge(name: string, make: (out: HTMLElement) => HTMLElement) {
+    const out = el("output");
+    return el("div", { className: "gauge" }, [make(out), el("div", {}, [name, out])]);
+  }
+}

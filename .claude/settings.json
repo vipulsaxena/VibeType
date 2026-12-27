@@ -1,0 +1,14 @@
+{
+  "extraKnownMarketplaces": {
+    "design-mastery": {
+      "source": {
+        "source": "github",
+        "repo": "HermeticOrmus/design-mastery-claude-code",
+        "ref": "v1.2.0"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "design-mastery@design-mastery": true
+  }
+}

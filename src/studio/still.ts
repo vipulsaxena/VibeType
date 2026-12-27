@@ -3,8 +3,9 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { FX_LAYER } from "./fur";
+import { FX_LAYER } from "../materials/fur";
 
 const halton = (i: number, b: number) => {
   let f = 1, r = 0;
@@ -22,6 +23,19 @@ export class Still {
   private composer: EffectComposer;
   ao: GTAOPass;
   private out = new OutputPass();
+  /** Glow around what is brighter than white: glints on chrome, light through hair. */
+  private bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.16, 0.75, 1.15);
+  private glow = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+  private copy = new FullScreenQuad(new THREE.ShaderMaterial({
+    uniforms: { t: { value: null } },
+    vertexShader: "varying vec2 q; void main(){ q = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+    fragmentShader: "uniform sampler2D t; varying vec2 q; void main(){ gl_FragColor = texture2D(t, q); }",
+    depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+  }));
+  /** Off for a transparent picture: glow would leave a haze where there is nothing. */
+  glowing = true;
+  /** While things move, each new frame counts this much. The rest is the frames before it, which is motion blur. 0 when still. */
+  live = 0;
   private sum!: THREE.WebGLRenderTarget;
   private last!: THREE.WebGLRenderTarget;
   private add = new FullScreenQuad(new THREE.ShaderMaterial({
@@ -41,7 +55,7 @@ export class Still {
     private scene: THREE.Scene,
     private camera: THREE.PerspectiveCamera,
     private key: THREE.DirectionalLight,
-      ) {
+  ) {
     this.keyHome = key.position.clone();
     this.composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
     this.composer.setPixelRatio(1);
@@ -68,6 +82,7 @@ export class Still {
     this.composer.setSize(this.w, this.h);
     const type = this.renderer.extensions.has("EXT_color_buffer_float") ? THREE.FloatType : THREE.HalfFloatType;
     const make = () => new THREE.WebGLRenderTarget(this.w, this.h, { type, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.bloom.setSize(this.w, this.h); this.glow.setSize(this.w, this.h);
     this.sum?.dispose(); this.last?.dispose();
     this.sum = make(); this.last = make();
     this.reset();
@@ -86,7 +101,7 @@ export class Still {
       key.position.copy(this.keyHome);
     } else {
       camera.setViewOffset(this.w, this.h, halton(i, 2) - 0.5, halton(i, 3) - 0.5, this.w, this.h);
-      const a = halton(i, 5) * Math.PI * 2, r = Math.sqrt(halton(i, 7)) * 2.1; // width of the softbox
+      const a = halton(i, 5) * Math.PI * 2, r = Math.sqrt(halton(i, 7)) * (this.live ? 0.7 : 2.1); // width of the softbox; narrower while moving, so shadows hold still
       key.position.copy(this.keyHome).add(new THREE.Vector3(Math.cos(a) * r, Math.sin(a) * r * 0.6, Math.sin(a) * r * 0.6));
     }
     const home = camera.position.clone();
@@ -103,7 +118,7 @@ export class Still {
 
     const mat = this.add.material as THREE.ShaderMaterial;
     mat.uniforms.t.value = this.composer.readBuffer.texture;
-    mat.uniforms.w.value = 1 / i; // running average: old + (new − old) / i
+    mat.uniforms.w.value = Math.max(this.live, 1 / i); // running average: old + (new − old) / i
     [this.sum, this.last] = [this.last, this.sum];
     mat.uniforms.old.value = this.last.texture;
     renderer.setRenderTarget(this.sum);
@@ -113,6 +128,14 @@ export class Still {
   }
 
   present() {
-    this.out.render(this.renderer, this.sum, this.sum, 0, false);
+    let from = this.sum;
+    if (this.glowing) { // on a copy: the sum is still being added to
+      (this.copy.material as THREE.ShaderMaterial).uniforms.t.value = this.sum.texture;
+      this.renderer.setRenderTarget(this.glow);
+      this.copy.render(this.renderer);
+      this.bloom.render(this.renderer, this.glow, this.glow, 0, false);
+      from = this.glow;
+    }
+    this.out.render(this.renderer, from, from, 0, false);
   }
 }
