@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VibeType</title>
+    <meta name="claude:search" content="A 3D typography studio. Type any words and set each letter in fur, yarn, cereal, sprinkles, ice crystal, chrome, glass, foil balloon, pearl or gold chain. Pour chocolate or milk over it, light it, pick a lens and save a high-resolution picture. A 3D text generator and lettering render tool." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <main id="view">
+      <canvas id="stage" aria-label="3D text preview. Drag to orbit, tap a letter to edit it."></canvas>
+      <p id="status" role="status"></p>
+    </main>
+    <dialog id="result" aria-label="Finished picture">
+      <img alt="Your finished picture" />
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
+    <form id="panel" autocomplete="off"></form>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

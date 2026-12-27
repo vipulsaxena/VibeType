@@ -1,0 +1,35 @@
+# VibeType
+
+A browser tool: type anything, build it out of real-looking materials, light it, save a picture.
+Starting point was Yi's "Vibe text" concept (xiangyidesign.com/vibe-coding). Our own code and design.
+
+Stack: Vite, TypeScript, Three.js 0.170, no framework. Deploys as static files (`npm run deploy`, Cloudflare Workers).
+
+## Direction
+Quality over number of controls. Six inputs are always visible: text, material, interaction, lighting, background, format.
+Anything else goes under "Fine-tune". A new material ships with tuned settings in `TUNED` (`state.ts`), so it looks right in one tap.
+Letters are built from the material, never textured with it, and must always be readable.
+
+## Map
+- `state.ts` the `Scene` JSON, tuned recipes, seeded random, scene links. Everything visible comes from `Scene`.
+- `main.ts` stage, rebuild/reuse of letters, layouts, framing, saving
+- `ui.ts` the panel. `styles.css` Atelier, Quiet register
+- `inflate.ts` glyph → distance field → membrane solve → marching cubes; also the poured liquid
+- `fur.ts` shell-textured hair. `pack.ts` cereal, sprinkles, crystals, yarn. `chain.ts` centre lines and links
+- `materials.ts` colours and surface settings. `studio.ts` lighting rigs. `air.ts` loose pieces
+- `still.ts` progressive renderer: averages jittered samples for edges, soft shadows and lens blur
+- `brief.ts` turns the scene into an art-direction prompt. `typeface.ts` reads an uploaded font
+
+## Adding a material
+1. id in `StyleId` and `STYLE_IDS`, colours in `COLORS`, name in `ui.ts`, sentence in `brief.ts`
+2. geometry or shader branch in `buildLetter`
+3. check it on "e", "a" and "s": counters must stay open. Use `inset` to make room for anything that sticks out
+
+## Rules
+- No `Math.random()` in anything visible. Use `rng(seed, i, salt)` or saved scenes and links stop matching.
+- Shared geometry carries `userData.cached` and must not be disposed.
+- Hair and refractive things go on `FX_LAYER`, or ambient occlusion draws ghost outlines over them.
+- The live view must stop drawing once it has converged.
+
+## Testing
+`/?manual` stops the draw loop and exposes `vibe.set(patch)` and `vibe.picture(w, h, samples, transparent)`.

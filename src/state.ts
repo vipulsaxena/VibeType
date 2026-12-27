@@ -1,0 +1,83 @@
+import { STYLE_IDS, type StyleId } from "./materials";
+
+export type Layout = "stack" | "arc" | "wave" | "scatter";
+export type LightId = "softbox" | "strips" | "gels" | "daylight";
+
+/** Everything that defines a picture. Plain JSON: it is also what a scene link carries. */
+export type Scene = {
+  text: string;
+  mix: StyleId[]; // materials dealt out across the letters
+  over: Record<number, { style?: StyleId; color?: string }>; // hand-set letters, by index
+  seed: number;
+  puff: number;
+  folds: number;
+  furLength: number;
+  furDensity: number;
+  furClump: number;
+  furComb: number;
+  layout: Layout;
+  tumble: number;
+  spacing: number;
+  light: LightId;
+  lightAngle: number; // degrees around the letters
+  backdrop: string;
+  lens: number; // mm
+  drip: number; // liquid poured over the top, 0–1
+  dripColor: string;
+  floating: number; // loose pieces in the air, 0–1
+  blur: number; // depth of field, 0–1
+  ratio: string; // a key of RATIOS
+};
+
+/** Settings that make each material look its best, so nobody has to find them by hand. */
+type Recipe = Partial<Pick<Scene, "puff" | "folds" | "furLength" | "furDensity" | "furClump" | "furComb" | "tumble" | "spacing" | "lens" | "blur">>;
+const BASE = { puff: 1.1, folds: 0, furLength: 0.12, furDensity: 105, furClump: 0.75, furComb: 0.8, tumble: 0.25, spacing: 0.01, lens: 70, blur: 0.35 };
+const TUNED: Partial<Record<StyleId, Recipe>> = {
+  chrome: { folds: 0.15, lens: 85 }, balloon: { puff: 1.3, folds: 0.8 }, glass: { puff: 1, lens: 85 },
+  crystal: { puff: 1, lens: 85, spacing: 0.02 }, yarn: { puff: 1, spacing: 0.03 }, chain: { spacing: 0.04 }, cereal: { spacing: 0.02 },
+};
+export const useMaterial = (id: StyleId): Partial<Scene> => ({ ...BASE, ...TUNED[id], mix: [id], over: {} });
+export const useMixed = (): Partial<Scene> => ({ ...BASE, folds: 0.4, mix: ["sprinkles", "fur", "balloon", "chrome", "yarn", "glass"], over: {} });
+
+export const INTERACTIONS: Record<string, Pick<Scene, "drip" | "dripColor" | "floating">> = {
+  "None": { drip: 0, dripColor: "#3a1a0d", floating: 0 },
+  "Chocolate": { drip: 0.5, dripColor: "#3a1a0d", floating: 0.45 },
+  "Milk": { drip: 0.5, dripColor: "#fffaf0", floating: 0.45 },
+  "Strawberry": { drip: 0.5, dripColor: "#f0567f", floating: 0.45 },
+  "Honey": { drip: 0.45, dripColor: "#e08a12", floating: 0.3 },
+  "Floating pieces": { drip: 0, dripColor: "#3a1a0d", floating: 0.75 },
+};
+export const BACKDROPS: Record<string, string> = {
+  "Pink": "#f3a7bd", "Yellow": "#ffc21f", "Sky": "#9fc4ea", "Sage": "#cfd8cf", "Stone": "#e4dfd5", "Midnight": "#12324f", "Black": "#101012",
+};
+export const RATIOS: Record<string, [number, number]> = { "4:5": [4, 5], "1:1": [1, 1], "9:16": [9, 16], "16:9": [16, 9] };
+
+export const DEFAULT: Scene = {
+  text: "vibe\ntype", seed: 7, layout: "stack", light: "softbox", lightAngle: 35, backdrop: BACKDROPS.Pink, ratio: "4:5",
+  ...BASE, mix: ["sprinkles"], over: {}, ...INTERACTIONS.Chocolate,
+};
+
+export function rng(seed: number, i: number, salt = 0) {
+  let t = (seed * 374761393 + i * 668265263 + salt * 2147483647) | 0;
+  t = Math.imul(t ^ (t >>> 13), 1274126177);
+  t = Math.imul(t ^ (t >>> 16), 2246822519);
+  return ((t ^ (t >>> 15)) >>> 0) / 4294967296;
+}
+
+export const encode = (s: Scene) => btoa(unescape(encodeURIComponent(JSON.stringify(s)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+export function decode(h: string): Scene | null {
+  try {
+    const raw = JSON.parse(decodeURIComponent(escape(atob(h.replace(/-/g, "+").replace(/_/g, "/")))));
+    const out = { ...DEFAULT } as Record<string, unknown>;
+    // take only known fields of the right type, so a bad link cannot break the studio
+    for (const k of Object.keys(DEFAULT)) if (k in raw && typeof raw[k] === typeof out[k]) out[k] = raw[k];
+    const S = out as Scene;
+    S.mix = S.mix.filter((m) => STYLE_IDS.includes(m));
+    if (!S.mix.length) S.mix = DEFAULT.mix;
+    if (!(S.ratio in RATIOS)) S.ratio = DEFAULT.ratio;
+    if (!["softbox", "strips", "gels", "daylight"].includes(S.light)) S.light = DEFAULT.light;
+    if (!["stack", "arc", "wave", "scatter"].includes(S.layout)) S.layout = DEFAULT.layout;
+    for (const o of Object.values(S.over)) if (o.style && !STYLE_IDS.includes(o.style)) delete o.style;
+    return S;
+  } catch { return null; }
+}
