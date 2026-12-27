@@ -1,19 +1,22 @@
 import * as THREE from "three";
 import { FX_LAYER } from "../materials/fur";
-import type { StyleId } from "../materials/styles";
-import { PLACES, RATIOS, type Scene } from "../scene/state";
+import { RATIOS, under, type Scene } from "../scene/state";
 import { setWind, windPace, AIR } from "../materials/wind";
-import { drift, floaters } from "../studio/air";
+import { around, carry, Course, roomAround } from "../studio/air";
 import { makeStudio, RIGS } from "../studio/lights";
-import { fitted, outside, SETS, type Set as Place } from "../studio/sets";
+import { outside, SETS, type Set as Place } from "../studio/sets";
 import { Still } from "../studio/still";
-import { expose, Weather } from "../studio/weather";
+import { apart, float } from "../studio/hover";
+import { nextFlash } from "../studio/lightning";
+import { expose, moodOf, Weather } from "../studio/weather";
 import { dissolve } from "../ui/motion";
-import { $, calm, fail, phone } from "./dom";
+import { $, calm, fail, load, phone } from "./dom";
+import { ENGINE } from "./engine";
 import { Swell } from "./swell";
 
 const LIVE_SAMPLES = phone ? 40 : 64;
 const MOST = phone ? 1.6e6 : 3.6e6; // pixels drawn live, at most
+const LEAST = phone ? 1 : 1.25; // pixels drawn live for each point on the screen, at least: below that hair and glitter turn to steps
 const BLEND = 0.3; // how much a new frame counts while things move
 const REST = 90_000; // ms without a hand on it before the air rests, to save power
 
@@ -35,6 +38,8 @@ export class Stage {
   readonly word = new THREE.Group();
   readonly swell = new Swell(this.word);
   private air = new THREE.Group();
+  private airId = "";
+  private course = new Course();
   private view = $("#view");
   readonly canvas = $<HTMLCanvasElement>("#stage");
   private marker = $("#mark");
@@ -48,7 +53,7 @@ export class Stage {
   private placeId = "";
   private still: Still;
   private weather = new Weather();
-  private env: { id: string; map: THREE.Texture } | null = null;
+  private env: { id: string; map: THREE.Texture; free: () => void } | null = null;
   private span = new THREE.Vector2(1, 1);
   private feet = -0.5; // the lowest point of the letters, without loose hair: they stand on it
   private radius = 1;
@@ -75,10 +80,12 @@ export class Stage {
   }
 
   private open() {
+    if (ENGINE.open) return ENGINE.open(this.canvas);
     try { return new THREE.WebGLRenderer({ canvas: this.canvas, alpha: true, preserveDrawingBuffer: true }); }
     catch (e) {
+      load(1);
       document.body.classList.add("dark-room"); // nothing else here would work
-      fail("This browser can’t draw 3D. Turn on hardware acceleration in its settings, or open VibeType in a current Chrome, Safari or Firefox.", { label: "Try again", run: () => location.reload() });
+      fail("This browser can’t draw 3D. Turn on hardware acceleration in its settings, or open Vibe.type in a current Chrome, Safari or Firefox.", { label: "Try again", run: () => location.reload() });
       throw e;
     }
   }
@@ -87,13 +94,18 @@ export class Stage {
   private playing = !calm();
   private fresh = performance.now(); // when somebody last did something
   private last = 0;
-  private slow = 0;
+  private pace = 16; // ms a frame takes, evened out
+  private settled = 0; // frames since the letters or the size changed: the first ones are slow for reasons of their own
   private sharp = 1; // share of the full resolution while moving
   onPlay: () => void = () => {};
   onFrame: () => void = () => {};
   /** Which instant of the wind the picture shows. */
   get moment() { return AIR.uTime.value; }
-  get windy() { return this.scene().wind > 0 || this.scene().weather !== "clear"; }
+  get windy() { const S = this.scene(); return S.wind > 0 || this.hovering > 0 || S.weather !== "clear" || (this.air.children.length > 0 && S.aroundSpeed > 0); }
+  /** How much the letters float. */
+  private get hovering() { return this.scene().hover; }
+  /** Where the pieces around the word set off, for a link that shows this very instant. */
+  get start() { return this.course.start; }
   get moving() { return this.playing && this.windy; }
   play(on: boolean) {
     this.playing = on;
@@ -117,10 +129,32 @@ export class Stage {
   /** Put everything the wind moves where it is at time `t`. */
   blow(t = this.moment) {
     const S = this.scene();
+    this.course.at(S, this.moment); // a new speed counts from here
     AIR.uTime.value = t % 1e4;
     setWind(S.wind, S.windAngle);
-    this.air.children.forEach(drift);
+    const by = this.course.at(S, this.moment);
+    this.air.children.forEach((o) => carry(o, S, by));
+    this.hover();
+    this.flash();
     this.still.reset();
+  }
+
+  private hover() { const S = this.scene(); float(this.word.children, S.seed, this.moment, this.hovering, outside(S)); }
+
+  private lamps = { rim: 0, room: 1, color: new THREE.Color() }; // without lightning
+  /** Lightning comes from behind: it draws the edges of the letters, and for an instant the whole room is light. */
+  private flash() {
+    const p = this.weather.at(this.scene(), this.moment), { rim, room, color } = this.lamps;
+    this.rim.intensity = rim + p * 9;
+    this.rim.color.copy(color).lerp(new THREE.Color("#cfdcff"), p);
+    this.world.environmentIntensity = room * (1 + 1.3 * p);
+  }
+  /** Go to the next flash and hold it. */
+  strike() {
+    const S = this.scene(), t = nextFlash(S.seed, S.lightning, this.moment);
+    if (t === null) return;
+    this.blow(t);
+    this.play(false);
   }
 
   /**
@@ -138,11 +172,11 @@ export class Stage {
       if (blowing || swelling) {
         const dt = this.last ? now - this.last : 16;
         this.last = now;
-        if (swelling) this.swell.step(dt);
+        if (swelling) { this.swell.step(dt); this.hover(); }
         this.keepUp(dt);
         const n = still.sample;
         if (blowing) this.blow(this.moment + (Math.min(dt, 100) / 1000) * windPace(this.scene().wind));
-        still.live = BLEND;
+        still.live = BLEND; still.thrifty = true;
         still.sample = n % 4096; // the last frames stay in: that is the motion blur
         still.step();
         this.onFrame();
@@ -152,22 +186,32 @@ export class Stage {
       }
     });
   }
-  /** Too slow for this device: draw fewer pixels while moving. The still picture is always drawn in full. */
+  /** Too slow for this device: draw fewer pixels while moving, and more again as soon as it can. The still picture is always drawn in full. */
   private keepUp(dt: number) {
-    this.slow = dt > 30 ? this.slow + 1 : Math.max(0, this.slow - 1);
-    if (this.slow < 12 || this.sharp <= 0.4) return;
-    this.slow = 0; this.sharp *= 0.75;
+    if (++this.settled < 20 || dt > 250) { this.pace = 30; return; }
+    this.pace += (dt - this.pace) * 0.08;
+    if (this.settled < 60) return;
+    const least = Math.min(0.8, LEAST / this.density);
+    const to = this.pace > 40 ? Math.max(least, this.sharp * 0.8) : this.pace < 24 ? Math.min(1, this.sharp * 1.25) : this.sharp;
+    if (to === this.sharp) return;
+    this.sharp = to; this.settled = 0;
     this.resize();
+  }
+  /** Resolves once the picture is good enough to be shown: sharp when still, a few frames in when it moves. */
+  developed(least = 14) {
+    return new Promise<void>((ok) => { const from = performance.now(), look = () => (this.manual || this.still.sample >= least || performance.now() - from > 4000 ? ok() : void requestAnimationFrame(look)); look(); });
   }
   /** Tests draw the frames themselves. */
   draw(samples: number) { for (let i = 0; i < samples; i++) this.still.step(); }
   /** Height of the picture on screen, for hands that move it. */
   get tall() { return this.shown; }
   private shown = 1;
+  private density = 1; // pixels for each point on the screen, at full resolution
 
   /** Fit the words to the picture. */
-  frame(hair: number, first: StyleId) {
-    const { word, air, span } = this, S = this.scene();
+  frame(hair: number) {
+    const { word, span } = this;
+    word.children.forEach((o) => { o.matrixAutoUpdate = true; o.updateMatrix(); }); // measured where they stand, not where they float
     word.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(word);
     if (box.isEmpty()) return;
@@ -177,8 +221,19 @@ export class Stage {
     this.feet = (box.min.y - box.max.y) / 2;
     this.radius = span.length() / 2 + 0.3;
     this.version++;
-    clearGroup(air);
-    if (S.floating && S.set !== "relief") air.add(...floaters(S, span, first));
+    this.settled = 0;
+    this.airId = "";
+    this.surround();
+  }
+
+  /** The pieces around the word: made anew only when they are other pieces, otherwise just put in their place. */
+  surround() {
+    const S = this.scene(), { air, span } = this, id = [this.version, S.around, S.aroundColor, S.floating, S.aroundAt, S.set, S.ratio, S.seed, S.tint, S.mix].join("|");
+    if (id !== this.airId) {
+      this.airId = id;
+      clearGroup(air);
+      if (this.version && S.floating) air.add(...around(S, roomAround(S, span, this.feet)));
+    }
     this.blow();
     this.fit();
   }
@@ -187,7 +242,7 @@ export class Stage {
     const { camera, span, still, target } = this, S = this.scene();
     camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(12 / S.lens)); // full-frame, 24 mm tall
     const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const d = Math.max(span.y / 2 / t, span.x / 2 / (t * camera.aspect)) * (outside(S) ? 1.14 : S.floating ? 1.05 : 1.02) + 0.25;
+    const d = Math.max(span.y / 2 / t, span.x / 2 / (t * camera.aspect)) * (outside(S) ? 1.14 : S.floating ? 1.05 : 1.02) * (this.hovering ? apart(this.hovering) + 0.05 * this.hovering : 1) + 0.25;
     this.home = d;
     const away = d / S.zoom, turn = THREE.MathUtils.degToRad(S.turn), tilt = THREE.MathUtils.degToRad(outside(S) ? Math.max(1.5, S.tilt) : S.tilt); // outside, never from under the ground
     still.focus = Math.max(0.2, away - 0.12 + S.focus * this.radius);
@@ -208,51 +263,59 @@ export class Stage {
   light() {
     const { key, rim, still, world, radius } = this, S = this.scene();
     const rig = RIGS[S.light];
-    const around = S.set === "sky" ? "air" : outside(S) ? "ground" : "room", id = [S.light, S.backdrop, around].join();
+    const around = S.set === "sky" ? "air" : outside(S) ? "ground" : "room", tone = under(S), mood = moodOf(S), id = [S.light, tone, around].join();
     if (this.env?.id !== id) {
-      this.env?.map.dispose();
-      this.env = { id, map: makeStudio(this.renderer, S.light, S.backdrop, around) };
+      this.env?.free();
+      const make = (r: THREE.WebGLRenderer) => makeStudio(r, S.light, tone, around), { room } = ENGINE;
+      const made = room ? room(make) : make(this.renderer), map = made instanceof THREE.Texture ? made : made.texture;
+      this.env = { id, map, free: () => made.dispose() };
     }
     world.environment = this.env.map;
     const a = THREE.MathUtils.degToRad(-S.lightAngle);
-    world.environmentRotation.set(0, a * 0.6, 0);
-    key.color.set(rig.key);
-    still.keyPower = rig.keyPower;
-    still.room = S.light === "strips" ? 0.3 : 0.55;
-    still.develop.look = S.look;
-    world.environmentIntensity = 0.86; // the rest of the room's light arrives as shadows do, from every side
-    rim.color.set(rig.rim);
-    rim.intensity = rig.rimPower * 0.45; // a thin line of light: more of it glitters on every crease of a seam
+    const off = Math.abs(S.lightAngle), aside = THREE.MathUtils.smoothstep(off, 35, 90), behind = THREE.MathUtils.smoothstep(off, 90, 180);
+    // the panels in the room turn a little less than the lamp, but a full turn is a full turn
+    world.environmentRotation.set(0, a * (0.6 + 0.4 * THREE.MathUtils.smoothstep(off, 80, 180)), 0);
+    key.color.set(rig.key).lerp(new THREE.Color(mood.tint), mood.lean);
+    still.keyPower = rig.keyPower * mood.key * (1 + 1.1 * behind); // from behind it only reaches the edges
+    still.soft = mood.soft;
+    still.room = (S.light === "strips" ? 0.3 : 0.55) * mood.room;
+    still.develop.look = S.look; still.develop.even = S.set === "plain";
+    this.lamps.room = 0.86 * mood.room; // the rest of the room's light arrives as shadows do, from every side
+    this.lamps.color.set(rig.rim).lerp(new THREE.Color(mood.tint), mood.lean);
+    this.lamps.rim = rig.rimPower * 0.45 * mood.rim; // a thin line of light: more of it glitters on every crease of a seam
     rim.position.set(-Math.sin(a) * 6 - 1.5, 4, -6);
     const reach = radius + 6;
-    still.keyHome.set(Math.sin(a) * 0.75, 0.75, 1).normalize().multiplyScalar(reach);
+    // from in front to a third of the way it stands a little closer to the camera than a circle would have it. Behind the
+    // letters there is a wall or nothing: with a wall, the lamp hangs above and grazes it
+    const z = Math.cos(a) + (1 - Math.cos(a)) * (1 - aside), walled = !outside(S) && S.set !== "sky";
+    still.keyHome.set(Math.sin(a) * 0.75, 0.75 + (walled ? 0.35 : -0.2) * behind, walled ? Math.max(z, 0.22 + 0.1 * z) : z).normalize().multiplyScalar(reach);
     const cam = key.shadow.camera;
     cam.left = cam.bottom = -radius * 1.15; cam.right = cam.top = radius * 1.15;
     cam.near = 1; cam.far = reach + radius + 4;
     cam.updateProjectionMatrix();
-    this.dress(new THREE.Vector2(Math.sin(a), 0.6));
+    this.dress(new THREE.Vector2(Math.sin(a), 0.6), tone);
+    this.flash();
     still.reset();
   }
 
   /** Build the set around the letters, when something about it changed. */
-  private dress(light: THREE.Vector2) {
+  private dress(light: THREE.Vector2, tone: string) {
     const S = this.scene(), { camera, span, world, home } = this;
-    if (this.busy && this.place) return; // a picture being saved shows the set exactly as it is on screen
+    if (this.busy && this.place) return this.weather.tune(S, this.still.keyHome); // a picture being saved shows the set exactly as it is on screen
     const f = this.frameBox, { x: W, y: H } = this.pixels, seen = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), tall = seen * home;
     // the scene goes on beyond the picture, to the edges of the window
     const half = (tall * Math.max(f.x + f.w / 2, W - f.x - f.w / 2)) / (f.h / 2), high = (tall * Math.max(f.y + f.h / 2, H - f.y - f.h / 2)) / (f.h / 2);
-    this.weather.set(S, half, high, home, phone ? 0.5 : 1, this.still.focus);
+    this.weather.set(S, { half, high, w: tall * camera.aspect, h: tall, away: home, sharp: this.still.focus, dense: phone ? 0.5 : 1, light: this.still.keyHome });
     // sets are built for the camera at its starting place, with enough around that for it to move
     const down = Math.atan((seen * high) / tall) + 0.06, front = home * 1.08 - (0.06 * home - this.feet) / Math.tan(down);
-    const id = [S.set, S.backdrop, S.seed, S.lightAngle, S.windAngle > 90 || S.windAngle < -90 ? 1 : 0, fitted(S) ? this.version : 0, span.x, span.y, this.feet, half, high].map((v) => (typeof v === "number" ? v.toFixed(2) : v)).join();
+    const id = [S.set, tone, S.weather === "sun" ? 1 : 0, S.seed, S.lightAngle, S.windAngle > 90 || S.windAngle < -90 ? 1 : 0, span.x, span.y, this.feet, half, high].map((v) => (typeof v === "number" ? v.toFixed(2) : v)).join();
     if (id === this.placeId) return;
     this.placeId = id;
     if (this.place) { world.remove(this.place.object); clearGroup(this.place.object); this.place.object.userData.free?.(); }
-    this.place = SETS[S.set]({ S, floor: this.feet + 0.015, radius: this.radius, span, letters: this.word.children, palette: PLACES[S.set].palette ?? [], half, high, seen, front, far: camera.far * 0.6, light, dense: phone ? 0.4 : 1 });
+    this.place = SETS[S.set]({ S: { ...S, backdrop: tone }, floor: this.feet + 0.015, radius: this.radius, span, half, high, seen, front, far: camera.far * 0.6, light, dense: phone ? 0.4 : 1 });
     this.place.resize?.(this.pixels.x, this.pixels.y);
     expose(this.place.object);
     world.add(this.place.object);
-    this.still.ao.enabled = !this.place.sharp;
   }
 
   /** How far the camera has to be for everything to fit. */
@@ -277,7 +340,8 @@ export class Stage {
     const { view, canvas } = this, W = view.clientWidth, H = view.clientHeight, free = this.free();
     const [a, b] = RATIOS[this.scene().ratio], k = Math.min((free.r - free.l) / a, (free.b - free.t) / b);
     const box = { w: a * k, h: b * k, x: (free.l + free.r - a * k) / 2, y: (free.t + free.b - b * k) / 2 };
-    const dpr = Math.min(devicePixelRatio, 2, Math.sqrt(MOST / (W * H))) * this.sharp, px = (v: number) => Math.max(2, Math.round(v * dpr));
+    this.density = Math.min(devicePixelRatio, 2, Math.sqrt(MOST / (W * H)));
+    const dpr = this.density * this.sharp, px = (v: number) => Math.max(2, Math.round(v * dpr));
     canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
     Object.assign($("#crop").style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
     this.shown = box.h;
@@ -311,7 +375,7 @@ export class Stage {
     this.swell.finish();
     still.live = 0;
     still.glowing = !clear;
-    still.ao.enabled = !clear && !this.place?.sharp; // occlusion is composited over the backdrop, so it needs one
+    still.ao.enabled = !clear; // occlusion is composited over the backdrop, so it needs one
     if (clear) this.seeThrough(true);
     try {
       this.size(w, h, 0);
@@ -327,7 +391,7 @@ export class Stage {
     } finally { // also when it runs out of memory, or the live view would stay frozen
       if (this.place) this.place.object.visible = true;
       this.weather.object.visible = true;
-      still.ao.enabled = !this.place?.sharp;
+      still.ao.enabled = true;
       still.glowing = true;
       if (clear) this.seeThrough(false);
       this.busy = false;
@@ -345,6 +409,7 @@ export class Stage {
   async roll<T extends { moment: number }>(w: number, h: number, take: T[], set: (shot: T) => void, shown: (i: number) => Promise<boolean>) {
     const { still } = this, at = this.moment;
     this.busy = true;
+    still.thrifty = false;
     this.swell.finish();
     try {
       this.size(w, h, 4);

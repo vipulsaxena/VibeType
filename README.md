@@ -1,4 +1,4 @@
-# VibeType
+# Vibe.type
 
 An experimental 3D type studio in the browser. Type anything, build it out of real-looking materials, put it in a place made for it, light it, photograph or film it, save a picture or a video ready for editorial or digital use.
 
@@ -12,7 +12,7 @@ This file explains the whole project, to people and to coding agents. **Agents:*
 
 - **Letters are the subject.** Enormous, bold, always readable. They are built *from* the material, never textured with it: fur is single hairs in locks, a balloon is a sheet of foil that was inflated.
 - **Letters and background are one picture.** Something of each has to reach the other: a shadow, a colour, a reflection, a blur.
-- **It feels alive.** Air moves through fur, grass, silk and water, at the level of a good video game, without draining the device.
+- **It feels alive.** Air moves through fur, grass and water, at the level of a good video game, without draining the device.
 - **It is a photo studio.** Light, lens, aperture, focus, framing and finish work the way a photographer expects.
 - **The tool stays quiet.** Dieter Rams' "less, but better", with the finish of a good piece of hardware. The picture has the character, the panel does not.
 
@@ -39,51 +39,74 @@ The scene, the panel and the letter shapes are shared, so that different rendere
 
 | Approach | Where | State |
 | --- | --- | --- |
-| 1. Three.js with our own progressive renderer | `src/` | The main version, all features |
-| 2. Unity 6 (URP) for the web, at its own address | `unity/`, `src/unity/` | First version. It builds in GitHub Actions, but **nobody has judged its pictures yet**. Five materials and the wall. See `unity/README.md` |
+| 1. Three.js with our own progressive renderer | `src/` | The one people start with |
+| 2. Unity 6 for the web, a switch away in Fine-tune | `unity/`, `src/unity/` | All features, and the same picture: it draws with the same shaders. Built apart, see `unity/README.md` |
 | 3. and further | – | Only if neither passes the quality gate |
 
-Unity is not better by itself: in a browser both draw through WebGL 2, and Unity's film-grade pipeline (HDRP) does not run there. The point is to find out.
+In a browser both draw through WebGL 2, so Unity does not make the picture better or faster by itself, and its film-grade pipeline (HDRP) does not run there.
 
 ## What it does
 
-- **12 materials:** fur, plush, yarn, foil balloon, printed balloon (checks, grid, clear with dots, gloss, stripes), bubble letters, chrome, glass, chain, cereal, sprinkles and ice crystal
-- **Mixing:** one material for the word, one for a single letter (tap it), or a mix you put together from the tiles
+- **25 materials** in four families:
+
+  | Family | Materials |
+  | --- | --- |
+  | Shiny | Chrome, hologram foil, pearl, foil balloon, printed balloon (checks, grid, clear with dots, gloss, stripes), bubble letters, chain |
+  | Clear | Iridescent glass with air bubbles, glass, frosted, sugared jelly, glitter resin, ice crystal |
+  | Soft | Fur, plush, yarn, knit, chenille, opal fur, moss with dew |
+  | Solid | Soft-touch vinyl, clay with fingerprints, sponge, cereal, sprinkles |
+- **Generate,** beside the text, makes another picture of the same words: materials, the size of their stitches, links and flakes, how the letters lean, a colour tone (every colour, warm, cool, related, pastel or deep), the place and its colour, light, weather, and what floats around. The place, the tone and the elements are never the same twice in a row, and the colour of the place is picked so the letters stand out from it. What you decided stays: the words, format, wind, still or floating, one material or a mix, and a camera you moved. Undo brings the last one back. New words get the same cleared table while their letters are made
+- **Still or floating letters,** with an intensity. They keep floating in a video, and stop where you pause them
+- **Mixing:** one material for the word, one for a single letter (tap it), or Mix, where you put several together
 - **Every material has its own dials,** right under its colour, and in a mix each keeps its own values. The letters follow your hand:
 
   | Material | Dials |
   | --- | --- |
-  | Balloon, printed balloon, bubble, chrome, glass | Inflate: from slack and wrinkled to bursting |
+  | Balloon, printed balloon, bubble, chrome, hologram, pearl, soft touch, glass | Inflate: from slack and wrinkled to bursting |
   | Fur | Length and density of the fur |
   | Plush | Length and density of the pile |
   | Yarn | Thickness, and how tightly it is wound |
   | Chain | Size and thickness of the links |
   | Cereal, sprinkles, crystal | Size of the pieces, and how many |
+  | Moss, chenille, opal fur | Length and density |
+  | Iridescent, jelly, glitter, sponge | Size and number of bubbles, sugar, flakes or pores |
+  | Knit | Size and depth of the stitches |
+  | Clay | Dents and fingerprints |
+  | Frosted | Fade, and depth of colour |
 
-- **Weather:** mist, rain or snow, in any amount. It reaches every material and place: snow settles on what faces up, rain beads on smooth letters and darkens rough ones, and all of it follows the air
-- **Layouts:** stack, press (letters squeezed into a block), arc, wave and scatter. Letters grow taller when the format has room
-- **7 places,** each with its best colour and light, and open to any other colour:
+- **Weather,** at any strength. It reaches every material and place, and follows the air:
+
+  | Weather | What it brings |
+  | --- | --- |
+  | Sunny | A small, warm sun with crisp shadows, shafts of light, glittering dust, and the shade of leaves on letters and wall |
+  | Fog | Drifting fog, with clouds behind the letters and about their feet |
+  | Rain | Beads on smooth letters, darkens rough ones. Lightning, as often as you like, lights the letters from behind. “Stop at a flash” holds one |
+  | Snow | Settles on what faces up |
+  | Night | Moonlight, a cratered moon, stars and fireflies. |
+
+- **Around the word:** 13 kinds of small things that float there. Match picks what suits each material (droplets for chrome, feathers for fur, petals or anything else if you choose it yourself). They drift across the picture, fall from top to bottom, rise or circle the word, with dials for intensity (from none to about 150 pieces), size, speed and spin. They gather everywhere, or in any combination of a ring, behind, corners, above, below, left and right. They never pass in front of a letter
+- **Letters touch the way things do.** They never run into each other. What holds air presses against its neighbour, flattens there and bulges around it; everything else keeps the same small gap
+- **Layouts:** puzzle (letters lean and close up against each other), stack, press (letters squeezed into a block), arc, wave and scatter. Letters grow taller when the format has room
+- **5 places,** each with its best colour and light, open to any other colour, and one tap back to its own:
 
   | Place | How it joins the letters |
   | --- | --- |
+  | Plain | Flat and even, without a shadow: only the letters |
   | Wall | Shadows, and colour bouncing back |
-  | Padded sheet | Swells around the word, takes on the colour of the nearest letter, small drawings fill the gaps |
   | Sky | Clouds placed around the word, light from all of the sky |
-  | Frosted glass | Panes stand in front of the word: sharp beside them, blurred through them |
-  | Silk | Hangs behind and moves in the same air |
   | Water | Mirrors the word |
   | Meadow | Letters stand in the grass, which bends in the same wind |
 
 - **Air:** wind in any direction moves everything loose. Pause at the instant you like and save that
-- **Light:** studio, dramatic, neon or sunlit, turned around the letters by a knob. Metal and glass reflect it
-- **Loose pieces** can float around the letters
+- **Light:** studio, dramatic, neon or daylight, turned all the way around the letters by a knob, also behind them. Metal and glass reflect it
 - **Camera:** its controls lie on the picture, as on a phone. Drag to turn, two fingers or Move to pan, pinch or scroll to zoom, with thirds to compose by. Lens in mm, aperture in f-stops, focus nearer or further
 - **Finish:** clean, editorial or film: sharpening, contrast, vignette and grain that keep their size in any file
 - **Edge to edge:** the scene fills the window, on phone and desktop. The part that will be saved shows while you frame it
 - **Your own font:** TTF, OTF or WOFF, read in the browser and never uploaded
 - **Output:** PNG up to 3840 px on the long side (2048 px on touch devices), optionally with a transparent background; a link that carries the whole scene; a written image prompt
-- **Video:** MP4, 1080 px on the short side, 30 frames a second. Film by hand for up to 20 s, or let the camera orbit (it loops) or push in. Every frame is drawn again afterwards, so it is smooth from a slow phone too. Share opens the phone’s own share sheet
+- **Video:** MP4, 1080 px on the short side, 30 frames a second. Film by hand for up to 20 s. Every frame is drawn again afterwards, so it is smooth from a slow phone too. Share opens the phone’s own share sheet
 - **Felt and forgiving:** small taps under the finger on touch devices, soft transitions, and a way on beside every error message. A failed video keeps its take
+- **Render engine:** Three.js or Unity, under Fine-tune, with the same scene. Without the finished Unity engine the switch is hidden
 - **Undo:** 50 steps, with the Undo key or Ctrl/Cmd+Z
 
 ## Tech stack
@@ -91,13 +114,13 @@ Unity is not better by itself: in a browser both draw through WebGL 2, and Unity
 | Part | Used |
 | --- | --- |
 | Language and build | TypeScript (strict), Vite |
-| 3D | Three.js 0.170 on WebGL 2, with our own GLSL for fur, wind, grass, silk, water, sky, frosted glass, the progressive renderer and the finish |
+| 3D | Three.js 0.170 on WebGL 2, with our own GLSL for fur, wind, grass, water, sky, the progressive renderer and the finish |
 | Balloon simulation | Our own cloth solver in a Web Worker, meshed with Delaunator |
 | Fonts | opentype.js, loaded only when a font is uploaded |
 | Video | WebCodecs, packed into MP4 with Mediabunny (MPL-2.0), loaded only when a video is made |
 | Interface | Plain DOM and CSS, no framework |
 | Haptics | web-haptics (MIT), the same as on the owner’s portfolio |
-| Second renderer | Unity 6 (URP), C#, built by GameCI in GitHub Actions |
+| Second renderer | Unity 6, C#, drawing with the shaders of the first. Built on a computer with Unity, or by GameCI in GitHub Actions |
 | Checks | Vitest, Playwright on the built site, ESLint, GitHub Actions |
 | Hosting | Cloudflare Workers static assets, deployed with Wrangler |
 
@@ -114,7 +137,7 @@ text and settings ─► Scene (JSON) ─► letter shapes ─► material ─�
 2. **Each letter is built from its font outline.** Most materials use a distance field turned into a mesh. Bubble letters swell the same field until the holes fold shut. Balloons are a simulated sheet of foil. Yarn and chain follow centre lines. Anything that sticks out measures the gap in front of it first, so holes stay open.
 3. **The picture is developed like a long exposure.** `src/studio/still.ts` averages many slightly shifted renders, which gives clean edges, soft shadows from the lamp and from the whole room, and real lens blur. An exported picture averages 96 of them, or 160 with lens blur. Then drawing stops, to spare the battery.
 4. **While a hand is on Inflate** the letters are stretched on a soft spring (`src/app/swell.ts`). The exact shapes are built meanwhile, and start at the size the eye last saw, so nothing jumps. Density of fur and number of pieces change in place, without building anything.
-5. **While the air moves** each frame is finished by itself, with soft shadows and lens blur (`src/studio/instant.ts`), and blended with the last few, which is motion blur. So only what the air moves is seen moving. A device that cannot keep up draws fewer pixels.
+5. **While the air moves** each frame is finished by itself, with soft shadows and lens blur (`src/studio/instant.ts`), and blended with the last few, which is motion blur. So only what the air moves is seen moving. A device that cannot keep up draws fewer pixels, never so few that hair or glitter turns to steps, and goes back up as soon as it can.
 
 | Folder | Job |
 | --- | --- |
@@ -124,7 +147,7 @@ text and settings ─► Scene (JSON) ─► letter shapes ─► material ─�
 | `src/materials` | What letters are made of |
 | `src/type` | Letter shapes, pure maths |
 | `src/scene` | What a picture is: the scene, tuned settings, links |
-| `src/unity`, `unity` | The Unity version: its page, and the Unity project |
+| `src/unity`, `unity` | The Unity engine: its renderer, and the Unity project |
 | `tests` | `unit` and `browser` |
 
 Folders only import downwards, and ESLint enforces it. `CLAUDE.md` has the map file by file.
@@ -143,7 +166,8 @@ Needs Node 22.19 or newer (`.node-version`), and a browser with WebGL 2.
 | `npm run dev` | Local server |
 | `npm run check` | Types, lint, unit tests and the browser test. Run it before every commit |
 | `npm run build` | Static files in `dist` |
-| `npm run build:unity` | The page around the Unity version, in `dist-unity` |
+| `npm run build:unity` | The Unity engine, into `public/unity`. Needs Unity 6. Again after every change to a shader, material, element, place or weather, and commit the result |
+| `npm run unity:check` | Whether the Unity engine is still up to date. Needs no Unity |
 | `npm run deploy` | Build and publish. Changes the live site |
 
 **To see your work without clicking:** open `/?manual`. It stops the draw loop and gives you `vibe.set(patch)` to change the scene, `vibe.picture(w, h, samples, transparent)` for a finished picture and `vibe.draw(samples)` for the live view. Always look at the picture: tests cannot tell whether it is beautiful.
@@ -162,7 +186,7 @@ Needs Node 22.19 or newer (`.node-version`), and a browser with WebGL 2.
 | --- | --- |
 | `CLAUDE.md` | File map, rules, and how to add a material or a place |
 | `DESIGN.md` | Interface design: Dieter Rams' principles applied, tokens and rules |
-| `unity/README.md` | The Unity version: how to switch it on, and what it can do |
+| `unity/README.md` | The Unity engine: how to build it, and how it works |
 | `PROMPTS.md` | Ideas for what to build next |
 | `.claude/skills/dieter-rams` | Design review skill for Claude Code, by [sethmblack](https://github.com/sethmblack/skill-dieter-rams) (MIT), renamed only |
 | `.claude/settings.json` | Turns on the [design-mastery](https://github.com/HermeticOrmus/design-mastery-claude-code) plugin for Claude Code (MIT), pinned to v1.2.0 |
@@ -173,7 +197,7 @@ Static files on Cloudflare Workers, configured in `wrangler.jsonc`, with respons
 
 - **From GitHub:** the Worker `vibetype` is connected to `main`, with build command `npm run build` and deploy command `npx wrangler deploy`. So far a merge has not started a build by itself: check in the Cloudflare dashboard, and start it there if needed.
 - **From your computer:** `npm run deploy`. It asks you to sign in the first time.
-- **Unity version:** `.github/workflows/unity.yml` publishes to GitHub Pages, once the owner has added a Unity licence.
+- **Unity engine:** the finished engine is in the repository (`public/unity`, about 5 MB), so every deploy takes it along. It runs in the visitor’s browser, and is only downloaded by people who switch to it. `.github/workflows/unity.yml` publishes a site with both to GitHub Pages, once the owner has added a Unity licence.
 
 The share-image address in `index.html` is absolute. Change it if the site moves to another domain.
 
@@ -187,5 +211,4 @@ The share-image address in `index.html` is absolute. Change it if the site moves
 
 ## Credits and licences
 
-The starting point was Yi's "Vibe text" concept (xiangyidesign.com/vibe-coding). The code and design here are our own.
 Fredoka and Instrument Sans are under the SIL Open Font License. The licence texts are in `src/fonts`.

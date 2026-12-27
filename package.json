@@ -11,7 +11,9 @@
     "test:browser": "npm run build && node tests/browser/smoke.mjs",
     "check": "npm run typecheck && npm run lint && npm test && npm run test:browser",
     "build": "tsc --noEmit && vite build",
-    "build:unity": "tsc --noEmit && vite build --config unity/page/vite.config.ts",
+    "build:unity": "node unity/build.mjs",
+    "unity:shaders": "node unity/make-shaders.mjs",
+    "unity:check": "node unity/make-shaders.mjs --check",
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy"
   },

@@ -1,4 +1,4 @@
-# Builds the Unity version and publishes it to GitHub Pages, at an address of its own. The main site is not touched.
+# Builds the Unity studio, and publishes the site with both render engines to GitHub Pages. The main address is not touched.
 # Needs the repository secrets UNITY_LICENSE, UNITY_EMAIL and UNITY_PASSWORD (see unity/README.md).
 name: Unity
 on:
@@ -34,7 +34,7 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - if: steps.licence.outputs.ready
-        run: npm ci && npm run build:unity
+        run: npm ci && npx playwright install --with-deps chromium && CI=1 npm run unity:shaders
       - uses: actions/cache@v4
         if: steps.licence.outputs.ready
         with:
@@ -54,13 +54,13 @@ jobs:
           allowDirtyBuild: true
       - if: steps.licence.outputs.ready
         run: |
-          mkdir site
-          cp -r dist-unity/. site/
-          cp -r unity/build/WebGL/VibeType/Build site/Build
+          mkdir -p public/unity/page/Build
+          cp unity/build/WebGL/VibeType/Build/* unity/build/VibeType.programs.json unity/build/VibeType.sum.txt public/unity/page/Build/
+          npm run build
       - uses: actions/upload-pages-artifact@v3
         if: steps.licence.outputs.ready
         with:
-          path: site
+          path: dist
   publish:
     needs: build
     if: needs.build.outputs.ready && github.ref == 'refs/heads/main'

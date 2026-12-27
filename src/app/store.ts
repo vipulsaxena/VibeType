@@ -46,7 +46,10 @@ export class Store {
 
   private apply(patch: Partial<Scene>) {
     this.scene = { ...this.scene, ...structuredClone(patch) };
-    if (!this.fresh) try { localStorage.setItem(KEEP, encode(this.scene)); } catch { /* private mode: nothing is remembered */ }
+    if (!this.fresh) try {
+      localStorage.setItem(KEEP, encode(this.scene));
+      if (location.hash) history.replaceState(null, "", location.pathname + location.search); // the link has done its work: a reload brings back this scene, not that one
+    } catch { /* private mode: nothing is remembered */ }
     return this.onChange(Object.keys(patch) as (keyof Scene)[]);
   }
   private remembered() { try { return decode(localStorage.getItem(KEEP) ?? ""); } catch { return null; } }

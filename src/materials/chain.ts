@@ -107,14 +107,20 @@ class LinkCurve extends THREE.Curve<THREE.Vector3> {
 }
 const linkGeos = new Map<number, THREE.BufferGeometry>();
 
+/** One link. */
+export function linkGeometry(thick = 1) {
+  const at = Math.round(thick * 50), wire = (WIRE * at) / 50; // in steps, so a moving dial does not leave hundreds of shapes behind
+  let geo = linkGeos.get(at);
+  if (!geo) {
+    linkGeos.set(at, (geo = new THREE.TubeGeometry(new LinkCurve(wire), 72, wire, 14, true)));
+    geo.userData.cached = true;
+  }
+  return { geo, wire };
+}
+
 /** Links threaded through each other along the middle of every stroke. */
 export function chainLetter(char: string, font: Font, tint: string, [size, thick]: [number, number] = [1, 1]): THREE.Object3D {
-  const at = Math.round(thick * 50), wire = (WIRE * at) / 50; // in steps, so a moving dial does not leave hundreds of shapes behind
-  let linkGeo = linkGeos.get(at);
-  if (!linkGeo) {
-    linkGeos.set(at, (linkGeo = new THREE.TubeGeometry(new LinkCurve(wire), 72, wire, 14, true)));
-    linkGeo.userData.cached = true;
-  }
+  const { geo: linkGeo, wire } = linkGeometry(thick);
   const { paths, dots } = centreLines(char, font);
   const mats: THREE.Matrix4[] = [];
   const pitch = (LONG - 4 * wire) * size; // each link just touches the inside of the next

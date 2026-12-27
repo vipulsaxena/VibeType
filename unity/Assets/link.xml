@@ -1,0 +1,4 @@
+<linker>
+  <!-- the player looks for this while it starts, and stops when it was stripped -->
+  <assembly fullname="UnityEngine.ContentLoadModule" preserve="all" />
+</linker>

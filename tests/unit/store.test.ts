@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Store } from "../../src/app/store";
+import { DEFAULT } from "../../src/scene/state";
 
 let now = 0;
 beforeEach(() => { now = 0; vi.spyOn(performance, "now").mockImplementation(() => now); });
@@ -15,7 +16,7 @@ describe("undo", () => {
   it("keeps separate edits apart", () => {
     const s = new Store(true);
     s.set({ lens: 50 }); now += 2000; s.set({ lens: 40 }); s.set({ text: "hi" });
-    s.undo(); expect([s.scene.lens, s.scene.text]).toEqual([40, "vibe\ntype"]);
+    s.undo(); expect([s.scene.lens, s.scene.text]).toEqual([40, DEFAULT.text]);
     s.undo(); expect(s.scene.lens).toBe(50);
   });
   it("reports every changed key, so the picture follows", () => {

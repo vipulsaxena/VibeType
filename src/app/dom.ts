@@ -26,6 +26,18 @@ export function mention(text: string) {
   setTimeout(() => { if ($("#said").textContent === text) say(""); }, 4000);
 }
 
+/** The very first start: how far it is, 0 to 1. At 1 the studio opens. Nothing happens after that. */
+export function load(done: number) {
+  const box = document.querySelector<HTMLElement>("#loading");
+  if (!box) return;
+  box.classList.add("on");
+  box.style.setProperty("--done", String(done));
+  box.setAttribute("aria-valuenow", String(Math.round(done * 100)));
+  if (done < 1) return;
+  document.documentElement.dataset.open = "1";
+  setTimeout(() => box.remove(), 400);
+}
+
 export type Fix = { label: string; run: () => void };
 /** Something went wrong: what, and the way on as a key beside it. `what` names a problem that may solve itself. */
 export function fail(text: string, fix?: Fix, what = "") {

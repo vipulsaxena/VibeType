@@ -56,9 +56,10 @@ function grass({ S, floor, half, far, front, dense }: Shot) {
   g.setAttribute("aRnd", new THREE.InstancedBufferAttribute(rnd, 2));
 
   const { root, blade, tip, haze, lit } = palette(S.backdrop);
+  const own = { uFloor: { value: floor }, uRoot: { value: root }, uBlade: { value: blade }, uTip: { value: tip }, uHaze: { value: haze }, uLit: { value: lit } };
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.7, side: THREE.DoubleSide, envMapIntensity: 0.7 });
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, AIR, { uFloor: { value: floor }, uRoot: { value: root }, uBlade: { value: blade }, uTip: { value: tip }, uHaze: { value: haze }, uLit: { value: lit } });
+    Object.assign(s.uniforms, AIR, own);
     s.vertexShader = BLADE + s.vertexShader.replace("#include <beginnormal_vertex>", "blade();\nvec3 objectNormal = bladeN;").replace("#include <begin_vertex>", "vec3 transformed = bladePos;");
     s.fragmentShader = "uniform vec3 uRoot, uBlade, uTip, uHaze, uLit;\nvarying float vH, vFar;\nvarying vec2 vRnd;\n" + s.fragmentShader
       .replace("#include <color_fragment>", `
@@ -81,7 +82,7 @@ if (vRnd.y > 0.985) diffuseColor.rgb = mix(diffuseColor.rgb, uLit, smoothstep(0.
 export function meadow(shot: Shot): Set {
   const { S, floor, far } = shot, { root, haze } = palette(S.backdrop);
   const soil = new THREE.Mesh(new THREE.PlaneGeometry(far * 2, far * 2), new THREE.ShaderMaterial({
-    uniforms: { uRoot: { value: root }, uHaze: { value: haze } },
+    name: "soil", uniforms: { uRoot: { value: root }, uHaze: { value: haze } },
     vertexShader: "varying vec3 w; void main(){ w = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0); }",
     fragmentShader: "uniform vec3 uRoot, uHaze; varying vec3 w; void main(){ gl_FragColor = vec4(mix(uRoot, uHaze, smoothstep(6.0, 26.0, distance(w, cameraPosition))), 1.0); }",
   }));

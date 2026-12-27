@@ -158,6 +158,7 @@ export function furLetter(geo: THREE.BufferGeometry, opt: FurOptions): THREE.Gro
       .replace("#include <lights_fragment_end>", FRAG_SPEC);
   };
   mat.customProgramCacheKey = () => "vibe-fur";
+  mat.userData.own = uniforms;
 
   const shells = new THREE.InstancedMesh(geo, mat, opt.shells);
   const id = new THREE.Matrix4();

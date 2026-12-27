@@ -1,5 +1,4 @@
 node_modules
 dist
-dist-unity
 .wrangler
 .DS_Store

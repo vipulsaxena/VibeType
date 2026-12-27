@@ -4,7 +4,7 @@ import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 /** How a picture is finished, after it is taken: what a retoucher does before it goes to print. */
 export type LookId = "clean" | "editorial" | "film";
 type Look = { sharpen: number; vignette: number; grain: number; contrast: number; lift: number; fringe: number; glow: number; tone: number };
-export const LOOKS: Record<LookId, Look> = {
+const LOOKS: Record<LookId, Look> = {
   clean: { sharpen: 0.35, vignette: 0, grain: 0, contrast: 0, lift: 0, fringe: 0, glow: 0.12, tone: 0 },
   editorial: { sharpen: 0.6, vignette: 0.2, grain: 0.016, contrast: 0.22, lift: 0, fringe: 0, glow: 0.16, tone: 0.35 },
   film: { sharpen: 0.3, vignette: 0.34, grain: 0.05, contrast: 0.1, lift: 0.035, fringe: 0.0011, glow: 0.34, tone: 1 },
@@ -45,6 +45,7 @@ void main() {
 
 export class Develop {
   look: LookId = "editorial";
+  even = false; // a plain ground keeps its colour into the corners
   private quad = new FullScreenQuad(new THREE.ShaderMaterial({
     uniforms: { t: { value: null }, uFrame: { value: new THREE.Vector4() }, uSize: { value: new THREE.Vector2() }, ...Object.fromEntries(["uSharpen", "uVignette", "uGrain", "uContrast", "uLift", "uFringe", "uTone"].map((n) => [n, { value: 0 }])) },
     vertexShader: "varying vec2 q; void main(){ q = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: FRAG, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
@@ -57,7 +58,7 @@ export class Develop {
     u.t.value = from;
     u.uSize.value.set(w, h);
     u.uFrame.value.set(frame.x, h - frame.y - frame.h, frame.w, frame.h);
-    u.uSharpen.value = bare ? 0 : L.sharpen; u.uVignette.value = L.vignette; u.uGrain.value = L.grain; u.uContrast.value = L.contrast;
+    u.uSharpen.value = bare ? 0 : L.sharpen; u.uVignette.value = this.even ? 0 : L.vignette; u.uGrain.value = L.grain; u.uContrast.value = L.contrast;
     u.uLift.value = L.lift; u.uFringe.value = L.fringe; u.uTone.value = L.tone;
     renderer.setRenderTarget(null);
     this.quad.render(renderer);
