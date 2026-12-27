@@ -30,6 +30,7 @@ Read `DESIGN.md` before touching the interface: it holds the project codes, toke
 3. check it on "e", "a" and "s": counters must stay open. Use `inset` to make room for anything that sticks out
 
 ## Rules
+- Keep `README.md` current: a change to features, dependencies, hosting or commands updates it in the same commit.
 - Quality bar: fur has single visible hairs in locks; balloons pinch at the counters, crease at the seam and press flush. Compare against that before shipping a material.
 - Geometry from `foil.ts` is indexed; the rest is triangle soup.
 - No `Math.random()` in anything visible. Use `rng(seed, i, salt)` or saved scenes and links stop matching.

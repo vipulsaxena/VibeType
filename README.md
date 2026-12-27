@@ -7,7 +7,43 @@ npm install
 npm run dev
 ```
 
-Needs WebGL 2. The picture starts rough and sharpens over a second or two while nothing is moving.
+Needs Node 22.19 or newer (`.node-version`), and a browser with WebGL 2. The picture starts rough and sharpens over a second or two while nothing is moving.
+
+## What it does
+
+- **11 materials:** fur, plush, yarn, foil balloon, chrome, glass, pearl, chain, cereal, sprinkles and ice crystal, for the whole word or letter by letter
+- **Pours and loose pieces:** chocolate, milk, strawberry or honey over the letters, and pieces floating around them
+- **Layouts:** stack, press (letters squeezed into a block), arc, wave and scatter
+- **Studio:** four lighting setups, lens, depth of field, any background colour
+- **Your own font:** TTF, OTF or WOFF, read in the browser and never uploaded
+- **Output:** PNG up to 3840 px on the long side (2048 px on touch devices), with an optional transparent background, plus scene links and a written image prompt
+
+## Tech stack
+
+| Part | Used |
+| --- | --- |
+| Language | TypeScript |
+| Build | Vite |
+| 3D | Three.js on WebGL 2, with custom GLSL for fur and the progressive renderer |
+| Balloon simulation | Our own cloth solver in a Web Worker, meshed with Delaunator |
+| Fonts | opentype.js, loaded only when a font is uploaded |
+| Interface | Plain DOM and CSS, no framework |
+| Hosting | Cloudflare Workers static assets, deployed with Wrangler |
+
+There is no server code, database, account or tracking. The last scene is remembered in the browser's local storage.
+Exact versions are in `package.json`.
+
+## How it works
+
+1. The text and every setting live in one JSON object, the `Scene` (`src/state.ts`).
+2. Each letter is built from its font outline: a distance field for most materials, a simulated foil sheet for balloons, centre lines for yarn and chain.
+3. `src/still.ts` averages many slightly shifted renders for clean edges, soft shadows and lens blur, then stops drawing.
+
+| Read | For |
+| --- | --- |
+| `CLAUDE.md` | File map, rules, and how to add a material |
+| `DESIGN.md` | Interface design: project codes, tokens and rules |
+| `PROMPTS.md` | What to build next |
 
 ## Hosting
 
