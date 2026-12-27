@@ -96,8 +96,8 @@ const PACK: Record<PieceId, { gap: number; tilt: number; layers: number; size: n
 };
 
 /** Drop pieces onto the form at random, refusing any spot too close to an earlier one. */
-export function packedLetter(geo: THREE.BufferGeometry, id: PieceId, color: string, seed: number, room: Room | null = null): THREE.Group {
-  const { gap, tilt, layers, size, long, least } = PACK[id];
+export function packedLetter(geo: THREE.BufferGeometry, id: PieceId, color: string, seed: number, room: Room | null = null, big = 1): THREE.Group {
+  const { tilt, layers, size, least } = PACK[id], gap = PACK[id].gap * big, long = PACK[id].long * big;
   const P = geo.attributes.position.array, N = geo.attributes.normal.array;
   const tris = P.length / 9, cum = new Float64Array(tris);
   let area = 0;
@@ -140,7 +140,7 @@ export function packedLetter(geo: THREE.BufferGeometry, id: PieceId, color: stri
         const d = id === "crystal" ? z.clone().applyQuaternion(q) : n;
         s = Math.max(least, Math.min(s, room.reach(p.x, p.y, d.x, d.y) / long));
       }
-      mats.push(new THREE.Matrix4().compose(p.clone().addScaledVector(n, layer * (id === "cereal" ? 0.02 : 0.009)), q, one.setScalar(s)));
+      mats.push(new THREE.Matrix4().compose(p.clone().addScaledVector(n, layer * big * (id === "cereal" ? 0.02 : 0.009)), q, one.setScalar(s * big)));
     }
   }
   const pal = pieceColors(id, color);
@@ -153,6 +153,16 @@ export function packedLetter(geo: THREE.BufferGeometry, id: PieceId, color: stri
   if (id === "crystal") mesh.layers.set(FX_LAYER);
   const group = new THREE.Group();
   group.add(core, mesh);
+  // pieces landed in random order, so leaving out the last ones thins them evenly. A new size is shown at once and packed anew after
+  let shown = 1;
+  const m = new THREE.Matrix4(), scale = new THREE.Vector3();
+  group.userData.tune = (now: number, amount: number) => {
+    mesh.count = Math.max(1, Math.round(mats.length * amount));
+    if (now / big === shown) return;
+    shown = now / big;
+    mats.forEach((was, i) => mesh.setMatrixAt(i, m.copy(was).scale(scale.setScalar(shown))));
+    mesh.instanceMatrix.needsUpdate = true;
+  };
   return group;
 }
 
@@ -184,7 +194,7 @@ function yarn(points: THREE.Vector3[], out: THREE.Vector3[], width: number): THR
   return g;
 }
 
-export function yarnLetter(char: string, font: Font, color: string, seed: number, puff = 1): THREE.Group {
+export function yarnLetter(char: string, font: Font, color: string, seed: number, [thick, wound]: [number, number] = [1, 1]): THREE.Group {
   const { paths, dots } = centreLines(char, font, 0.02, 0.028);
   const group = new THREE.Group();
   const mat = new THREE.MeshPhysicalMaterial({
@@ -199,19 +209,18 @@ export function yarnLetter(char: string, font: Font, color: string, seed: number
     const fuzz = furLetter(g, { shells: 5, length: 0.0095, density: 230, clump: 0.1, comb: 0.9, colorA: color, colorB: color }).children[1];
     group.add(fuzz);
   };
-  const W = 0.0165, room = roomFor(char, font)!, step = 40;
+  const W = 0.0165 * thick, room = roomFor(char, font)!, step = 40;
   // wound no thicker than the stroke it follows, or counters close up
-  const girth = (p: THREE.Vector3) => Math.max(0.03, Math.min(0.088, room.half(p.x, p.y) - 0.022)) * Math.min(1.08, 0.86 + puff * 0.14);
-  const deep = (0.35 + puff * 0.8) / 1.15; // a full ball of yarn is round, a loose one lies flat
+  const girth = (p: THREE.Vector3) => Math.max(0.03, Math.min(0.088, room.half(p.x, p.y) - 0.022));
   const wind = (at: (u: number) => [THREE.Vector3, THREE.Vector3], len: number, closed: boolean, layer: number) => {
-    const pitch = layer ? 0.085 : 0.0285, turns = Math.max(3, len / pitch), n = Math.round(turns * step);
+    const pitch = ((layer ? 0.085 : 0.0285) * thick) / wound, turns = Math.max(3, len / pitch), n = Math.round(turns * step);
     const pts: THREE.Vector3[] = [], outs: THREE.Vector3[] = [], up = new THREE.Vector3(0, 0, 1);
     for (let i = 0; i <= n; i++) {
       const u = i / n, [c, t] = at(u), R = girth(c), side = new THREE.Vector3().crossVectors(up, t).normalize();
       const f = u * turns * Math.PI * 2 * (layer ? -1 : 1);
       const end = closed ? 1 : Math.sqrt(Math.max(0.01, 1 - (1 - Math.min(1, (Math.min(u, 1 - u) * len) / R)) ** 2)); // rounded ends
       const wob = 1 + 0.05 * Math.sin(f * 0.37 + seed) + 0.03 * Math.sin(f * 0.13);
-      const o = side.multiplyScalar(Math.cos(f)).addScaledVector(up, Math.sin(f) * deep);
+      const o = side.multiplyScalar(Math.cos(f)).addScaledVector(up, Math.sin(f));
       pts.push(c.clone().addScaledVector(o, ((R + layer * W * 1.25) * wob) * end));
       outs.push(o);
     }
@@ -225,12 +234,12 @@ export function yarnLetter(char: string, font: Font, color: string, seed: number
   }
   // the dot on an i is a little ball of yarn
   for (const d of dots) for (const layer of [0, 1]) {
-    const pts: THREE.Vector3[] = [], outs: THREE.Vector3[] = [], n = 900, turns = layer ? 5 : 8;
+    const pts: THREE.Vector3[] = [], outs: THREE.Vector3[] = [], n = 900, turns = Math.max(3, Math.round(((layer ? 5 : 8) * wound) / thick));
     for (let i = 0; i <= n; i++) {
       const u = i / n, lat = Math.acos(1 - 2 * u), f = u * turns * Math.PI * 2;
       const o = new THREE.Vector3(Math.sin(lat) * Math.cos(f), Math.cos(lat), Math.sin(lat) * Math.sin(f)).applyAxisAngle(new THREE.Vector3(0, 0, 1), layer * 1.3 + 0.5);
       outs.push(o);
-      pts.push(new THREE.Vector3(d.x, d.y, 0).addScaledVector(o, 0.085 + layer * W).multiply(new THREE.Vector3(1, 1, deep)));
+      pts.push(new THREE.Vector3(d.x, d.y, 0).addScaledVector(o, 0.085 + layer * W));
     }
     add(yarn(pts, outs, W));
   }

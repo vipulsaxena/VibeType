@@ -168,5 +168,6 @@ export function furLetter(geo: THREE.BufferGeometry, opt: FurOptions): THREE.Gro
 
   const group = new THREE.Group();
   group.add(skin, shells);
+  group.userData.tune = (size: number, amount: number) => { uniforms.uLen.value = opt.length * size; uniforms.uDensity.value = opt.density * amount; };
   return group;
 }

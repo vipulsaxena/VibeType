@@ -120,3 +120,19 @@ export function makeMaterial(style: SolidId, tint: string): THREE.MeshPhysicalMa
       });
   }
 }
+
+/** What a material that is not full of air can be more or less of. 1 is how it was tuned. The top of each range is where letters are still easy to read. */
+export type Trait = { name: string; min: number; max: number };
+export type Traits = Partial<Record<StyleId, [size: number, amount: number]>>;
+export const TRAITS: Partial<Record<StyleId, [Trait, Trait]>> = {
+  fur: [{ name: "Fur length", min: 0.35, max: 1.7 }, { name: "Fur density", min: 0.1, max: 1.5 }],
+  plush: [{ name: "Pile length", min: 0.4, max: 1.6 }, { name: "Pile density", min: 0.4, max: 1.8 }],
+  yarn: [{ name: "Yarn thickness", min: 0.6, max: 1.8 }, { name: "Winding", min: 0.45, max: 1.3 }],
+  chain: [{ name: "Link size", min: 0.65, max: 1.5 }, { name: "Link thickness", min: 0.6, max: 1.35 }],
+  cereal: [{ name: "Cereal size", min: 0.6, max: 1.35 }, { name: "Cereal amount", min: 0.1, max: 1 }],
+  sprinkles: [{ name: "Sprinkle size", min: 0.7, max: 2 }, { name: "Sprinkle amount", min: 0.1, max: 1 }],
+  crystal: [{ name: "Crystal size", min: 0.5, max: 1.4 }, { name: "Crystal amount", min: 0.1, max: 1 }],
+};
+/** Plastic, foil, glass and metal skins hold air; the rest have traits of their own. */
+export const inflates = (s: StyleId) => !TRAITS[s];
+export const traitsOf = (s: StyleId, all: Traits): [number, number] => all[s] ?? [1, 1];

@@ -99,6 +99,9 @@ export class Stage {
     this.still.reset();
   }
 
+  /** Something on stage changed in place: draw it again. */
+  refresh() { this.still.reset(); }
+
   /** Put everything the wind moves where it is at time `t`. */
   blow(t = this.moment) {
     const S = this.scene();

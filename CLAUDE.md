@@ -16,7 +16,7 @@ For any interface change or recommendation, also use the `dieter-rams` skill and
 ## Map
 Folders only import downwards: `app` and `ui` may use everything, `studio` and `materials` use `type` and `scene`. ESLint enforces it.
 - `main.ts` wires the parts together and says what each kind of change costs
-- `app/` the running studio. `store.ts` the scene being edited, undo, remembering. `stage.ts` camera, framing, light, rendering, saving a picture, marking a letter. `word.ts` builds, reuses and places letters. `camera.ts` hands on the picture: turn, move, zoom; it only changes the scene. `swell.ts` letters following Inflate: a spring, then the exact shape from the same size on screen; a new material needs its line in `girth`. `output.ts` download, link, prompt. `dom.ts` the status line
+- `app/` the running studio. `store.ts` the scene being edited, undo, remembering. `stage.ts` camera, framing, light, rendering, saving a picture, marking a letter. `word.ts` builds, reuses and places letters. `camera.ts` hands on the picture: turn, move, zoom; it only changes the scene. `swell.ts` letters following Inflate: a spring, then the exact shape from the same size on screen; a new material that holds air needs its line in `girth`. `output.ts` download, link, prompt. `dom.ts` the status line
 - `unity/` a second version drawn by Unity, with its own page (`src/unity/`) and workflow. It reuses the panel, the scene and the letter shapes: changes to `Word`, `Camera` or `buildPanel` must keep `npm run build:unity` working
 - `scene/` `state.ts` the `Scene` JSON, tuned recipes, scene links: everything visible comes from `Scene`. `random.ts` seeded random. `brief.ts` the art-direction prompt
 - `type/` pure shape maths. `inflate.ts` glyph → distance field → membrane solve → marching cubes, the poured liquid, bubble letters (`bubbleGeometry`: holes fold into creases, `aFold` says how deep), and keeping openings clear (`fatten`, `tightest`, `lips`, `valleys`). `foil.ts` balloon simulation: filled, then air let out to a share of the volume (runs in `foil.worker.ts`). `press.ts` heavier outlines and the Press block. `tall.ts` taller outlines. `typeface.ts` uploaded fonts
@@ -29,6 +29,7 @@ Folders only import downwards: `app` and `ui` may use everything, `studio` and `
 2. geometry or shader branch in `buildLetter` (`materials/letters.ts`)
 3. check it on "e", "a" and "s": counters must stay open. Use `inset` and `roomFor` (`inflate.ts`) to make room for anything that sticks out
 4. check it in the Press layout too, with lowercase letters in the built-in font: "ice / sea"
+5. say what can be more or less of it: either it holds air (`puff`, the Inflate dial), or it gets a size and an amount in `TRAITS` (`styles.ts`), with a `userData.tune` when that can change in place. The top of each range must still be readable
 
 ## Rules
 - Keep `README.md` current: a change to features, dependencies, hosting or commands updates it in the same commit.

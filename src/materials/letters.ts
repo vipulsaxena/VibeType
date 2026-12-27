@@ -7,12 +7,14 @@ import { rng } from "../scene/random";
 import { packedLetter, yarnLetter } from "./pack";
 import { strandLetter } from "./strands";
 import { printed, type PrintId } from "./prints";
-import { furOptions, isFur, makeMaterial, type StyleId } from "./styles";
+import { furOptions, isFur, makeMaterial, TRAITS, traitsOf, type StyleId, type Traits } from "./styles";
 
 export type LetterOptions = InflateOptions & {
   shells: number; hairs: number; color: string; seed: number; pattern?: PrintId;
-  furLength: number; furDensity: number; furClump: number; furComb: number;
+  furLength: number; furDensity: number; furClump: number; furComb: number; traits: Traits;
 };
+/** How full the body is under a material that is not itself full of air. */
+export const BODY = 1.1;
 
 /** Shared geometry cache: inflating is expensive, restyling should be instant. */
 const caches = new WeakMap<Font, Map<string, THREE.BufferGeometry>>(); // per font: the same letter has another shape in the next one
@@ -42,22 +44,28 @@ function solidGeometry(char: string, font: Font, opt: InflateOptions) {
 }
 
 export function buildLetter(char: string, font: Font, style: StyleId, opt: LetterOptions, foil?: THREE.BufferGeometry): THREE.Object3D {
-  if (style === "chain") return chainLetter(char, font, opt.color, opt.puff);
+  const own = traitsOf(style, opt.traits), [size] = own;
+  if (style === "chain") return chainLetter(char, font, opt.color, own);
 
   if (isFur(style)) {
     // hairs hide the skin, so a lighter mesh is enough (it is drawn once per shell)
-    const geo = foil ?? solidGeometry(char, font, { res: Math.min(opt.res, 80), seam: 0, puff: opt.puff * 0.8, inset: style === "fur" ? Math.min(0.055, opt.furLength * 0.42) : 0.01 });
-    if (geo && style === "fur") return strandLetter(geo, {
-      count: opt.hairs, length: opt.furLength, width: 0.3 / opt.furDensity, clump: opt.furClump, comb: opt.furComb, color: opt.color, seed: opt.seed,
-    }, foil ? null : roomFor(char, font));
+    const geo = foil ?? solidGeometry(char, font, { res: Math.min(opt.res, 80), seam: 0, puff: BODY * 0.8, inset: style === "fur" ? Math.round(Math.min(0.055, opt.furLength * size * 0.42) * 400) / 400 : 0.01 });
+    if (geo && style === "fur") {
+      const most = TRAITS.fur![1].max, coat = strandLetter(geo, {
+        count: Math.round(opt.hairs * most), length: opt.furLength * size, width: 0.3 / opt.furDensity, clump: opt.furClump, comb: opt.furComb, color: opt.color, seed: opt.seed,
+      }, foil ? null : roomFor(char, font));
+      const tune = coat.userData.tune as (grown: number, share: number) => void;
+      coat.userData.tune = (now: number, amount: number) => tune(now / size, amount / most);
+      return coat;
+    }
     return geo ? furLetter(geo, furOptions(style, opt.shells, opt.color, opt)) : new THREE.Group();
   }
 
-  if (style === "yarn") return yarnLetter(char, font, opt.color, opt.seed, opt.puff);
+  if (style === "yarn") return yarnLetter(char, font, opt.color, opt.seed, own);
   if (style === "cereal" || style === "sprinkles" || style === "crystal") {
     const inset = { cereal: 0.05, sprinkles: 0.02, crystal: 0.045 }[style];
-    const geo = foil?.toNonIndexed() ?? solidGeometry(char, font, { res: 72, seam: 0, puff: opt.puff, inset });
-    return geo ? packedLetter(geo, style, opt.color, opt.seed, foil ? null : roomFor(char, font)) : new THREE.Group();
+    const geo = foil?.toNonIndexed() ?? solidGeometry(char, font, { res: 72, seam: 0, puff: style === "crystal" ? 1 : BODY, inset });
+    return geo ? packedLetter(geo, style, opt.color, opt.seed, foil ? null : roomFor(char, font), size) : new THREE.Group();
   }
 
   const geo = foil ?? (style === "bubble" ? bubble(char, font, opt.puff) : null) ?? solidGeometry(char, font, { res: opt.res, puff: opt.puff, seam: style === "chrome" ? opt.seam : 0 });
@@ -71,10 +79,11 @@ export function buildLetter(char: string, font: Font, style: StyleId, opt: Lette
 }
 
 /** The poured layer for a letter, or null where liquid makes no sense (a chain is mostly holes). */
-export function buildCoat(char: string, font: Font, style: StyleId, puff: number, amount: number, color: string, seed: number, hair: number) {
+export function buildCoat(char: string, font: Font, style: StyleId, puff: number, amount: number, color: string, seed: number, hair: number, size: number) {
   if (style === "chain") return null;
   if (style === "bubble") { const geo = bubble(char, font, puff); return geo && foilCoat(char, font, geo, amount, color, seed); }
-  const lift = { fur: hair * 0.66, plush: 0.05, yarn: 0.004, cereal: 0.012, sprinkles: 0.008, crystal: 0.02 }[style as string] ?? 0.002;
+  if (TRAITS[style]) puff = style === "crystal" ? 1 : BODY;
+  const lift = (style === "yarn" ? 1 : size) * ({ fur: hair * 0.66, plush: 0.05, yarn: 0.004, cereal: 0.012, sprinkles: 0.008, crystal: 0.02 }[style as string] ?? 0.002);
   const geo = coatGeometry(char, font, isFur(style) ? puff * 0.8 : puff, amount, lift, seed);
   if (!geo) return null;
   return liquid(geo, color);

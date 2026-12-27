@@ -29,6 +29,11 @@ test("follows the dial, comes to rest, and never adds up", () => {
   expect(swell.active).toBe(false);
 });
 
+test("leaves alone what holds no air", () => {
+  swell.to(1.6, 0.8, () => "fur");
+  expect(swell.active).toBe(false);
+});
+
 test("the exact letter starts at the size and place the eye last saw", () => {
   swell.to(1.6, 0.8, () => "chrome");
   for (let i = 0; i < 6; i++) swell.step(16);

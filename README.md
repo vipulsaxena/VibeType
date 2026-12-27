@@ -49,7 +49,17 @@ Unity is not better by itself: in a browser both draw through WebGL 2, and Unity
 
 - **12 materials:** fur, plush, yarn, foil balloon, printed balloon (checks, grid, clear with dots, gloss, stripes), bubble letters, chrome, glass, chain, cereal, sprinkles and ice crystal
 - **Mixing:** one material for the word, one for a single letter (tap it), or a mix you put together from the tiles
-- **Inflate:** let air out until a balloon hangs slack and wrinkled, or fill it to bursting. It works on every material: strokes swell, yarn winds thicker, links grow. The word follows your hand and settles like something full of air
+- **Every material has its own dials,** right under its colour, and in a mix each keeps its own values. The letters follow your hand:
+
+  | Material | Dials |
+  | --- | --- |
+  | Balloon, printed balloon, bubble, chrome, glass | Inflate: from slack and wrinkled to bursting |
+  | Fur | Length and density of the fur |
+  | Plush | Length and density of the pile |
+  | Yarn | Thickness, and how tightly it is wound |
+  | Chain | Size and thickness of the links |
+  | Cereal, sprinkles, crystal | Size of the pieces, and how many |
+
 - **Pours and loose pieces:** chocolate, milk, strawberry or honey over the letters, and pieces floating around them
 - **Layouts:** stack, press (letters squeezed into a block), arc, wave and scatter. Letters grow taller when the format has room
 - **7 places,** each with its best colour and light, and open to any other colour:
@@ -98,7 +108,7 @@ text and settings ─► Scene (JSON) ─► letter shapes ─► material ─�
 1. **Everything visible comes from one JSON object,** the `Scene` (`src/scene/state.ts`). The panel only changes the scene. That is why undo, links, remembering and a second renderer are cheap. The same scene always gives the same picture: randomness is seeded.
 2. **Each letter is built from its font outline.** Most materials use a distance field turned into a mesh. Bubble letters swell the same field until the holes fold shut. Balloons are a simulated sheet of foil. Yarn and chain follow centre lines. Anything that sticks out measures the gap in front of it first, so holes stay open.
 3. **The picture is developed like a long exposure.** `src/studio/still.ts` averages many slightly shifted renders, which gives clean edges, soft shadows from the lamp and from the whole room, and real lens blur. An exported picture averages 96 of them, or 160 with lens blur. Then drawing stops, to spare the battery.
-4. **While a hand is on Inflate** the letters are stretched on a soft spring (`src/app/swell.ts`). The exact shapes are built meanwhile, and start at the size the eye last saw, so nothing jumps.
+4. **While a hand is on Inflate** the letters are stretched on a soft spring (`src/app/swell.ts`). The exact shapes are built meanwhile, and start at the size the eye last saw, so nothing jumps. Density of fur and number of pieces change in place, without building anything.
 5. **While the air moves** it blends recent frames instead, which is motion blur, and draws fewer pixels on a device that cannot keep up.
 
 | Folder | Job |

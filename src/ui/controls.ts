@@ -44,10 +44,13 @@ export class Controls {
 
   /** A value on a tuning scale. */
   dial(label: string, key: Num, min: number, max: number, step: number, show = percent) {
+    return this.slider(label, () => this.get()[key], (v) => this.set({ [key]: v }), min, max, step, show);
+  }
+  slider(label: string, get: () => number, set: (v: number) => void, min: number, max: number, step: number, show = percent) {
     const i = el("input", { type: "range", min: String(min), max: String(max), step: String(step) });
     const out = el("output");
-    i.oninput = () => this.set({ [key]: Number(i.value) });
-    this.follow(() => { i.value = String(this.get()[key]); out.textContent = show(this.get()[key]).replace("-", "−"); i.setAttribute("aria-valuetext", out.textContent); });
+    i.oninput = () => set(Number(i.value));
+    this.follow(() => { i.value = String(get()); out.textContent = show(get()).replace("-", "−"); i.setAttribute("aria-valuetext", out.textContent); });
     return el("label", { className: "dial" }, [label, i, out]);
   }
 

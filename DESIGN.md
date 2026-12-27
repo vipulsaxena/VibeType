@@ -46,6 +46,7 @@ Values live in `src/ui/styles.css`.
 - Orange is never text, and never the only sign of a state: there is always a readout next to it.
 - The camera is held in the hand: the keys beside the picture only do what the hand does, and Reset shows only when there is something to reset. While it moves, the edges of the picture and its thirds are shown.
 - A value that changes a shape is felt while the hand moves, and settles softly. It never waits for the exact result, and never jumps when that arrives.
+- A material shows only the dials that describe it: air for what is inflated, length and density for fur. No dial for all of them.
 - Undo is always in the same place. Choosing a material keeps the person's colours and single letters.
 - Messages say what is happening or what to do next, in plain words.
 - Check each change in light, dark and at 320 px wide.

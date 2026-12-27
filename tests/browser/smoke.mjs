@@ -70,6 +70,20 @@ const tests = {
     assert.notEqual(await look(), before);
     assert.deepEqual(trouble, []);
   },
+  async "gives every material its own dials"(open) {
+    const { page, trouble } = await open(scene({ mix: ["cereal"] }));
+    const dials = () => page.evaluate(() => [...document.querySelectorAll("#panel > section .dial")].filter((d) => !d.hidden).map((d) => d.firstChild.textContent));
+    const count = async (...names) => { const has = await dials(); return names.map((n) => has.includes(n)); };
+    assert.deepEqual(await count("Cereal size", "Cereal amount", "Inflate", "Fur length"), [true, true, false, false]);
+    assert.ok(await rests(page));
+    const look = () => page.evaluate(() => document.querySelector("#stage").toDataURL()), before = await look();
+    await page.evaluate(() => { const i = [...document.querySelectorAll(".dial")].find((d) => d.textContent.startsWith("Cereal amount")).querySelector("input"); i.value = "0.2"; i.dispatchEvent(new Event("input")); });
+    assert.ok(await rests(page), "drawing stops after thinning out");
+    assert.notEqual(await look(), before);
+    await press(page, "Bubble");
+    assert.deepEqual(await count("Cereal size", "Inflate"), [false, true]);
+    assert.deepEqual(trouble, []);
+  },
   async "marks the letter being edited, and changes only that one"(open) {
     const { page, trouble } = await open(scene({ text: "ll" }));
     await page.evaluate(() => document.querySelector('[aria-label^="Edit letter 2"]').click());

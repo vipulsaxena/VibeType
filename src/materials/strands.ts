@@ -8,31 +8,32 @@ import { AIR, WIND_GLSL } from "./wind";
  * Long fur as real strands: every hair is a curved, tapered ribbon that turns to face the camera.
  * Hairs are grouped into locks. A lock shares a direction and its tips draw together, a few strays ignore it.
  */
-export type StrandOptions = { count: number; length: number; width: number; clump: number; comb: number; color: string; seed: number };
+export type StrandOptions = { /** hairs to have ready, for the densest */ count: number; length: number; width: number; clump: number; comb: number; color: string; seed: number };
 
 const CURVE = WIND_GLSL + /* glsl */ `
 attribute vec3 aRoot, aMid, aTip, aNormal;
 attribute vec2 aRnd;
-uniform float uWidth;
+uniform float uWidth, uGrow;
 varying float vH;
 varying vec2 vRnd;
 varying vec3 vT;
 vec3 strandPos, strandDir, strandN;
 void strand() {
   float h = position.y;
-  vec3 mid = aMid, tip = aTip;
+  vec3 mid = aRoot + (aMid - aRoot) * uGrow, tip = aRoot + (aTip - aRoot) * uGrow;
   float g = gustAt((modelMatrix * vec4(aRoot, 1.0)).xyz);
   if (g > 0.0) {
     // hairs bend, they never stretch: each half keeps its length. A lock moves as one, single hairs flutter on top
     vec3 blow = normalize(transpose(mat3(modelMatrix)) * uWind), across = normalize(cross(blow, aNormal) + 1e-4);
-    float a = length(aMid - aRoot), b = length(aTip - aMid), lee = 0.62 + 0.38 * dot(aNormal, blow); // calmer on the side that faces the wind
+    float a = length(mid - aRoot), b = length(tip - mid);
+    float lee = 0.62 + 0.38 * dot(aNormal, blow); // calmer on the side that faces the wind
     float beat = uTime * 5.0 + aRnd.y * 6.28;
     vec3 push = blow * g * (0.85 + 0.3 * sin(beat)) + across * g * (0.16 * sin(beat * 1.3 + 1.0) + 0.22 * (aRnd.x - 0.5) * sin(beat * 2.1 + aRnd.x * 40.0));
     push *= lee * (1.25 + 0.7 * aRnd.y);
-    vec3 d1 = normalize(aMid - aRoot + push * a * 1.1);
+    vec3 d1 = normalize(mid - aRoot + push * a * 1.1);
     d1 = normalize(d1 + aNormal * max(0.0, 0.18 - dot(d1, aNormal)));      // never into the skin
+    vec3 d2 = normalize(tip - mid + push * b * 2.4);
     mid = aRoot + d1 * a;
-    vec3 d2 = normalize(aTip - aMid + push * b * 2.4);
     d2 = normalize(d2 + aNormal * max(0.0, 0.02 - dot(d2, aNormal)));
     tip = mid + d2 * b;
   }
@@ -98,6 +99,11 @@ function scatter(geo: THREE.BufferGeometry, count: number, seed: number) {
 export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions, room: Room | null = null): THREE.Group {
   const { count, length, seed } = opt;
   const { pos, nor, area } = scatter(geo, count, seed);
+  // in random order, so that drawing only the first part thins the coat evenly
+  for (let i = count - 1; i > 0; i--) {
+    const j = Math.floor(rng(seed, i, 64) * (i + 1));
+    for (let q = 0; q < 3; q++) for (const list of [pos, nor]) { const v = list[i * 3 + q]; list[i * 3 + q] = list[j * 3 + q]; list[j * 3 + q] = v; }
+  }
   const cell = 0.024, locks = Math.max(8, Math.round((area / (cell * cell)) * 1.7)), L = scatter(geo, locks, seed + 101);
 
   // one direction per lock: over the surface, mostly down, drifting slowly from place to place
@@ -157,7 +163,7 @@ export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions, room
   const warm = hsl.h < 0.17 || hsl.h > 0.9;
   const uniforms = {
     ...AIR,
-    uWidth: { value: opt.width },
+    uWidth: { value: opt.width }, uGrow: { value: 1 },
     uRoot: { value: shade(warm ? -0.03 : 0, 1, hsl.l * 0.26) }, uBody: { value: base }, uTip: { value: shade(warm ? 0.02 : 0, 1, hsl.l + (1 - hsl.l) * 0.18) },
   };
   const bend = (s: THREE.WebGLProgramParametersWithUniforms) => { Object.assign(s.uniforms, uniforms); s.vertexShader = CURVE + s.vertexShader.replace("#include <begin_vertex>", "strand();\nvec3 transformed = strandPos;"); };
@@ -207,7 +213,13 @@ export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions, room
   const skin = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: uniforms.uRoot.value.clone().multiplyScalar(0.8), roughness: 1 }));
   skin.castShadow = skin.receiveShadow = true;
   skin.layers.set(FX_LAYER);
-  const group = new THREE.Group();
+  const group = new THREE.Group(), dark = skin.material.color.clone(), bare = uniforms.uBody.value.clone().multiplyScalar(0.55);
   group.add(skin, hair);
+  /** `grown`: how much longer than it was built. `share`: part of the hairs that are drawn. A thin coat lets light down to the skin. */
+  group.userData.tune = (grown: number, share: number) => {
+    uniforms.uGrow.value = grown;
+    g.instanceCount = Math.max(1, Math.round(count * Math.min(1, share)));
+    skin.material.color.copy(dark).lerp(bare, Math.max(0, 1 - share * 2));
+  };
   return group;
 }

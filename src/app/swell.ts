@@ -1,14 +1,13 @@
 import * as THREE from "three";
-import { isFoil, isFur, type StyleId } from "../materials/styles";
+import { inflates, isFoil, type StyleId } from "../materials/styles";
 import { calm } from "./dom";
 
 /** How wide and how deep a letter is at a given inflation. The exact shape is built later; this is what the hand sees meanwhile.
  *  Width is as seen: the camera steps back for a wider word, so a balloon that gathers its outline only looks flatter. */
 function girth(style: StyleId, puff: number): [number, number] {
-  if (style === "chain") return [1, 0.72 + puff * 0.255];
   if (isFoil(style)) return [1, (0.58 + 0.05 * puff + 0.39 * puff * puff) / (0.78 + 0.11 * puff * (1 + puff))]; // measured on simulated letters
   if (style === "bubble") return [1 + puff * 0.04, 0.42 + puff * 0.62];
-  return [1 + puff * 0.03, 0.35 + (isFur(style) ? 0.64 : 0.8) * puff];
+  return [1 + puff * 0.03, 0.35 + 0.8 * puff];
 }
 
 type Moving = { obj: THREE.Object3D; now: THREE.Vector3; speed: THREE.Vector3; to: THREE.Vector3; home: THREE.Vector3; off: THREE.Vector3; drift: THREE.Vector3; rest: number };
@@ -29,10 +28,11 @@ export class Swell {
   /** Stretch what is on stage from the inflation it was built with to another. */
   to(puff: number, built: number, style: (index: number) => StyleId) {
     this.word.children.forEach((obj) => {
-      const one = this.moving.find((m) => m.obj === obj) ?? this.add(obj), s = style(obj.userData.index as number);
+      const s = style(obj.userData.index as number);
+      if (!inflates(s)) return;
+      const one = this.moving.find((m) => m.obj === obj) ?? this.add(obj);
       const [w, d] = girth(s, puff), [w0, d0] = girth(s, built);
-      if (s === "chain") one.to.setScalar((one.rest * d) / d0); // links grow, they do not get deeper
-      else one.to.set(w / w0, w / w0, d / d0).multiplyScalar(one.rest);
+      one.to.set(w / w0, w / w0, d / d0).multiplyScalar(one.rest);
     });
     if (calm()) this.finish(false);
   }

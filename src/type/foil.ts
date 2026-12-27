@@ -10,7 +10,7 @@ import Delaunator from "delaunator";
  */
 export type Loop = number[]; // x0, y0, x1, y1 … closed, in scene units
 export type Pillow = { pos: Float32Array; nor: Float32Array; index: Uint32Array; /** where each point lay on the flat sheet */ flat: Float32Array };
-export type FoilJob = { letters: Loop[][]; puff: number; crease: number; seed: number };
+export type FoilJob = { letters: Loop[][]; /** one for all, or one each */ puff: number | number[]; crease: number; seed: number };
 
 /** Points along closed loops at an even spacing. */
 function resample(loop: Loop, h: number): Loop {
@@ -102,11 +102,12 @@ export function inflateFoil({ letters, puff, crease, seed }: FoilJob): Pillow[] 
   const T = Uint32Array.from(tri);
 
   const STEPS = 440, dt = 1 / 60 / 4, touch = h * 0.95;
-  const grow = 1.04 + puff * 0.13; // the outline shrinks as it fills; this gives the size back, and pushes neighbours together
-  const push = 30 + puff * 26;
+  const each = letters.map((_, b) => (typeof puff === "number" ? puff : puff[b]));
+  const grow = each.map((p) => 1.04 + p * 0.13), size = new Float32Array(each.length); // the outline shrinks as it fills; this gives the size back, and pushes neighbours together
+  const push = each.map((p) => 30 + p * 26);
   // Foil does not stretch, so pressure alone hardly shows. What does is how much air is in: every letter is filled, then air is
   // let out until this share is left. It was full once, so it stays wrinkled where it sags
-  const share = 0.37 + 0.63 * Math.min(1, puff / 1.05), full = new Float32Array(letters.length), air = new Float32Array(letters.length), press = new Float32Array(letters.length);
+  const share = each.map((p) => 0.37 + 0.63 * Math.min(1, p / 1.05)), sags = share.some((v) => v < 1), full = new Float32Array(letters.length), air = new Float32Array(letters.length), press = new Float32Array(letters.length);
   const soft = 0.09 - 0.075 * crease; // stiff foil bends in broad curves, thin foil crumples
   // likely contacts, refreshed now and then: a hash grid with chained cells, each pair of cells visited once
   const BUCKETS = 1 << 17, head = new Int32Array(BUCKETS), chain = new Int32Array(N);
@@ -135,17 +136,17 @@ export function inflateFoil({ letters, puff, crease, seed }: FoilJob): Pillow[] 
   };
 
   for (let step = 0; step < STEPS; step++) {
-    const u = Math.min(1, step / (STEPS * 0.5)), g = 1 + (grow - 1) * u, blow = push * (0.25 + 0.75 * u), damp = step > STEPS * 0.75 ? 0.94 : 0.985;
-    press.fill(blow);
-    if (share < 1 && step >= STEPS * 0.45) {
+    const u = Math.min(1, step / (STEPS * 0.5)), rise = 0.25 + 0.75 * u, damp = step > STEPS * 0.75 ? 0.94 : 0.985;
+    each.forEach((_, b) => { size[b] = 1 + (grow[b] - 1) * u; press[b] = push[b] * rise; });
+    if (sags && step >= STEPS * 0.45) {
       air.fill(0);
       for (let t = 0; t < T.length; t += 3) {
         const a = T[t] * 3, b = T[t + 1] * 3, c = T[t + 2] * 3;
         air[body[T[t]]] += ((X[b] - X[a]) * (X[c + 1] - X[a + 1]) - (X[c] - X[a]) * (X[b + 1] - X[a + 1])) * (X[a + 2] + X[b + 2] + X[c + 2]);
       }
       if (step === Math.ceil(STEPS * 0.45)) full.set(air);
-      const left = 1 - (1 - share) * Math.min(1, (step / STEPS - 0.45) / 0.3);
-      for (let b = 0; b < air.length; b++) press[b] = push * Math.max(-0.35, Math.min(1, (left - air[b] / full[b]) * 9));
+      const out = Math.min(1, (step / STEPS - 0.45) / 0.3);
+      for (let b = 0; b < air.length; b++) if (share[b] < 1) press[b] = push[b] * Math.max(-0.35, Math.min(1, (1 - (1 - share[b]) * out - air[b] / full[b]) * 9));
     }
     for (let t = 0; t < T.length; t += 3) {
       const a = T[t] * 3, b = T[t + 1] * 3, c = T[t + 2] * 3;
@@ -157,12 +158,12 @@ export function inflateFoil({ letters, puff, crease, seed }: FoilJob): Pillow[] 
     for (let i = 0; i < N * 3; i++) { V[i] *= damp; P[i] = X[i]; X[i] += Math.max(-h * 0.3, Math.min(h * 0.3, V[i] * dt)); }
     for (let i = 0; i < ba.length; i++) {
       const a = ba[i] * 3, b = bb[i] * 3, dx = X[b] - X[a], dy = X[b + 1] - X[a + 1], dz = X[b + 2] - X[a + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9;
-      const k = ((d - bl[i] * g) / d) * soft;
+      const k = ((d - bl[i] * size[body[ba[i]]]) / d) * soft;
       X[a] += dx * k; X[a + 1] += dy * k; X[a + 2] += dz * k; X[b] -= dx * k; X[b + 1] -= dy * k; X[b + 2] -= dz * k;
     }
     for (let it = 0; it < 3; it++) for (let i = 0; i < EA.length; i++) {
       const a = EA[i] * 3, b = EB[i] * 3, dx = X[b] - X[a], dy = X[b + 1] - X[a + 1], dz = X[b + 2] - X[a + 2], d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-9;
-      const k = ((d - EL[i] * g) / d) * 0.5;
+      const k = ((d - EL[i] * size[body[EA[i]]]) / d) * 0.5;
       X[a] += dx * k; X[a + 1] += dy * k; X[a + 2] += dz * k; X[b] -= dx * k; X[b + 1] -= dy * k; X[b + 2] -= dz * k;
     }
     if (step % 10 === 0) findPairs();
@@ -186,7 +187,7 @@ export function inflateFoil({ letters, puff, crease, seed }: FoilJob): Pillow[] 
     for (let i = 0; i < N; i++) if (!isRim[i]) for (let q = 0; q < 3; q++) X[i * 3 + q] += (sum[i * 3 + q] / deg[i] - X[i * 3 + q]) * w;
   }
 
-  if (puff > 1.3) for (let i = 2; i < N * 3; i += 3) X[i] *= 1 + (puff - 1.3) * 0.5; // filled to bursting
+  for (let i = 0; i < N; i++) X[i * 3 + 2] *= 1 + Math.max(0, each[body[i]] - 1.3) * 0.5; // filled to bursting
 
   // front plus mirrored back as one closed skin, then smoothed once
   return sheets.map((q, b) => {

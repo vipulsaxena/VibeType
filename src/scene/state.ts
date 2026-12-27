@@ -1,6 +1,6 @@
 import { PRINT_IDS, type PrintId } from "../materials/prints";
 import type { LookId } from "../studio/develop";
-import { STYLE_IDS, type StyleId } from "../materials/styles";
+import { STYLE_IDS, TRAITS, type StyleId, type Traits } from "../materials/styles";
 
 export type Layout = "stack" | "press" | "arc" | "wave" | "scatter";
 export type SetId = "wall" | "relief" | "sky" | "frost" | "silk" | "water" | "meadow";
@@ -15,7 +15,8 @@ export type Scene = {
   tint: string; // one colour for the whole word; empty keeps the material's own
   print: PrintId | "assorted"; // what printed balloons have on them
   seed: number;
-  puff: number;
+  puff: number; // how full the letters that hold air are
+  traits: Traits; // size and amount of what the others are made of, each its own
   folds: number;
   furLength: number;
   furDensity: number;
@@ -51,7 +52,7 @@ type Recipe = Partial<Pick<Scene, "puff" | "folds" | "furLength" | "furDensity" 
 const BASE = { puff: 1.1, folds: 0, furLength: 0.12, furDensity: 105, furClump: 0.75, furComb: 0.8, tumble: 0.25, spacing: 0.01, lens: 70, blur: 0.35 };
 const TUNED: Partial<Record<StyleId, Recipe>> = {
   chrome: { folds: 0.15, lens: 85 }, balloon: { puff: 1.3, folds: 0.8 }, print: { puff: 1.4, folds: 0.9, tumble: 0.4, spacing: -0.02 }, glass: { puff: 1, lens: 85 },
-  crystal: { puff: 1, lens: 85, spacing: 0.02 }, yarn: { puff: 1, spacing: 0.03 }, chain: { spacing: 0.04 }, bubble: { puff: 1.1, spacing: -0.045, tumble: 0.2, lens: 85, blur: 0.15 }, cereal: { spacing: 0.02 },
+  crystal: { lens: 85, spacing: 0.02 }, yarn: { spacing: 0.03 }, chain: { spacing: 0.04 }, bubble: { puff: 1.1, spacing: -0.045, tumble: 0.2, lens: 85, blur: 0.15 }, cereal: { spacing: 0.02 },
 };
 const recipe = (mix: StyleId[]) => ({ ...BASE, ...(mix.length > 1 ? { folds: 0.4 } : TUNED[mix[0]]) });
 const PARTNERS: StyleId[] = ["fur", "chrome", "print", "sprinkles"];
@@ -92,7 +93,7 @@ export function usePlace(set: SetId, S: Scene): Partial<Scene> {
 export const RATIOS: Record<string, [number, number]> = { "4:5": [4, 5], "1:1": [1, 1], "9:16": [9, 16], "16:9": [16, 9] };
 
 export const DEFAULT: Scene = {
-  text: "vibe\ntype", tint: "", print: "assorted", turn: 7, tilt: 3.5, zoom: 1, panX: 0, panY: 0, focus: 0, look: "editorial", seed: 7, layout: "stack", light: "softbox", lightAngle: 35, backdrop: BACKDROPS.Pink, set: "wall", wind: 0.35, windAngle: 12, moment: 0, ratio: "4:5",
+  text: "vibe\ntype", traits: {}, tint: "", print: "assorted", turn: 7, tilt: 3.5, zoom: 1, panX: 0, panY: 0, focus: 0, look: "editorial", seed: 7, layout: "stack", light: "softbox", lightAngle: 35, backdrop: BACKDROPS.Pink, set: "wall", wind: 0.35, windAngle: 12, moment: 0, ratio: "4:5",
   ...BASE, mix: ["sprinkles"], over: {}, ...INTERACTIONS.Chocolate,
 };
 
@@ -128,6 +129,12 @@ export function decode(h: string): Scene | null {
     if (!["clean", "editorial", "film"].includes(S.look)) S.look = DEFAULT.look;
     if (!PRINT_IDS.includes(S.print as PrintId)) S.print = "assorted";
     for (const o of Object.values(S.over)) if (o.print && !PRINT_IDS.includes(o.print)) delete o.print;
+    const own = S.traits as Record<string, unknown>;
+    S.traits = {};
+    for (const [id, both] of Object.entries(TRAITS) as [StyleId, [{ min: number; max: number }, { min: number; max: number }]][]) {
+      const v = own[id];
+      if (Array.isArray(v) && v.length === 2 && v.every((n) => Number.isFinite(n))) S.traits[id] = v.map((n: number, k) => Math.min(both[k].max, Math.max(both[k].min, n))) as [number, number];
+    }
     if (!isColor(S.tint)) S.tint = "";
     if (!isColor(S.backdrop)) S.backdrop = DEFAULT.backdrop;
     if (!isColor(S.dripColor)) S.dripColor = DEFAULT.dripColor;

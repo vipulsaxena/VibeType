@@ -30,6 +30,7 @@ store.onChange = (keys) => {
     else {
       stale = true;
       if (keys.length === 1 && keys[0] === "puff") word.follow();
+      if (keys.length === 1 && keys[0] === "traits") { word.tune(); stage.refresh(); }
       wait = window.setTimeout(rebuild, 90);
     }
   }

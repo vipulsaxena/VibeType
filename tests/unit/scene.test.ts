@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { inflates, STYLE_IDS, TRAITS } from "../../src/materials/styles";
 import { rng } from "../../src/scene/random";
 import { decode, DEFAULT, encode, mixFrom, mixWith, PLACES, useMaterial, usePlace, type Scene } from "../../src/scene/state";
 
@@ -73,4 +74,14 @@ describe("places", () => {
   it("read links from when bubble letters were called pearl", () => {
     expect(decode(link({ mix: ["pearl"] }))?.mix).toEqual(["bubble"]);
   });
+});
+
+it("each material keeps its own size and amount, and a link cannot push them too far", () => {
+  const S = decode(link({ traits: { fur: [1.4, 0.3], cereal: [900, -5], balloon: [1, 1], yarn: "x", chain: [1, null] } }))!;
+  expect(S.traits).toEqual({ fur: [1.4, 0.3], cereal: [TRAITS.cereal![0].max, TRAITS.cereal![1].min] });
+  expect(decode(link({}))!.traits).toEqual({});
+});
+
+it("a material either holds air or has traits of its own", () => {
+  expect(STYLE_IDS.filter(inflates)).toEqual(["chrome", "glass", "balloon", "print", "bubble"]);
 });

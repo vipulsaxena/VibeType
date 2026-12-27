@@ -91,9 +91,9 @@ const WIRE = 0.0185, LONG = 0.152, WIDE = 0.108;
 
 /** One forged link: a stadium-shaped loop of round wire. */
 class LinkCurve extends THREE.Curve<THREE.Vector3> {
-  constructor() { super(); }
+  constructor(private wire: number) { super(); }
   getPoint(t: number, out = new THREE.Vector3()) {
-    const r = WIDE / 2 - WIRE, s = LONG / 2 - WIRE - r;
+    const r = WIDE / 2 - this.wire, s = LONG / 2 - this.wire - r;
     const straight = 2 * s, arc = Math.PI * r;
     let d = (t % 1) * (2 * straight + 2 * arc);
     if (d < straight) return out.set(-s + d, r, 0);
@@ -105,17 +105,19 @@ class LinkCurve extends THREE.Curve<THREE.Vector3> {
     return out.set(-s - r * Math.sin(d / r), -r * Math.cos(d / r), 0);
   }
 }
-let linkGeo: THREE.BufferGeometry | null = null;
+const linkGeos = new Map<number, THREE.BufferGeometry>();
 
 /** Links threaded through each other along the middle of every stroke. */
-export function chainLetter(char: string, font: Font, tint: string, puff = 1.1): THREE.Object3D {
+export function chainLetter(char: string, font: Font, tint: string, [size, thick]: [number, number] = [1, 1]): THREE.Object3D {
+  const at = Math.round(thick * 50), wire = (WIRE * at) / 50; // in steps, so a moving dial does not leave hundreds of shapes behind
+  let linkGeo = linkGeos.get(at);
   if (!linkGeo) {
-    linkGeo = new THREE.TubeGeometry(new LinkCurve(), 72, WIRE, 14, true);
+    linkGeos.set(at, (linkGeo = new THREE.TubeGeometry(new LinkCurve(wire), 72, wire, 14, true)));
     linkGeo.userData.cached = true;
   }
   const { paths, dots } = centreLines(char, font);
   const mats: THREE.Matrix4[] = [];
-  const size = 0.72 + puff * 0.255, pitch = (LONG - 4 * WIRE) * size; // each link just touches the inside of the next
+  const pitch = (LONG - 4 * wire) * size; // each link just touches the inside of the next
   const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), one = new THREE.Vector3(size, size, size);
   for (const { pts, closed } of paths) {
     const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p.x, p.y, 0)), closed);

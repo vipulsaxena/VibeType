@@ -1,4 +1,4 @@
-import { COLORS, STYLE_IDS, type StyleId } from "../materials/styles";
+import { COLORS, inflates, STYLE_IDS, TRAITS, traitsOf, type StyleId, type Trait } from "../materials/styles";
 import { MIXED } from "../materials/pack";
 import { PRINT_IDS, type PrintId } from "../materials/prints";
 import { BACKDROPS, INTERACTIONS, mixFrom, mixWith, RATIOS, useMaterial, usePlace, type Layout, type LightId, type Scene, type SetId } from "../scene/state";
@@ -115,7 +115,13 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
     return id === "assorted" ? c.when(b, () => h.selected() === null) : b;
   })]), () => { const i = h.selected(); return i !== null ? h.resolved(i).style === "print" : uses("print"); });
   section("Material", [el("div", { className: "tiles" }, [...mats, ...(h.only ? [] : [mixed])]), prints, el("div", { className: "line" }, [el("label", { textContent: "Colour", htmlFor: "colour" }), shown, reset, color]),
-    c.dial("Inflate", "puff", 0, 1.6, 0.02, (v) => `${Math.round((v / 1.6) * 100)}%`)], [hint, whole]);
+    c.when(c.dial("Inflate", "puff", 0, 1.6, 0.02, (v) => `${Math.round((v / 1.6) * 100)}%`), () => uses(...STYLE_IDS.filter(inflates))),
+    // what holds no air has dials of its own
+    ...(Object.entries(TRAITS) as [StyleId, [Trait, Trait]][]).flatMap(([id, both]) => both.map(({ name, min, max }, k) => c.when(c.slider(name, () => traitsOf(id, h.get().traits)[k], (v) => {
+      const now: [number, number] = [...traitsOf(id, h.get().traits)];
+      now[k] = v;
+      h.set({ traits: { ...h.get().traits, [id]: now } });
+    }, min, max, 0.01), () => uses(id))))], [hint, whole]);
   color.id = "colour";
 
   // ── What is poured over them, or floats around them
@@ -155,7 +161,7 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
     c.when(c.dial("In the air", "floating", 0.05, 1, 0.05), () => h.get().floating > 0),
     row(btn("Shuffle", () => h.set({ seed: Math.floor(Math.random() * 1e6) })))]);
   c.when(section("Shape", [c.dial("Creases", "folds", 0, 1, 0.05)]), () => uses("balloon", "print", "chrome") || h.get().layout === "press");
-  c.when(section("Fur", [c.dial("Length", "furLength", 0.04, 0.32, 0.01), c.dial("Fineness", "furDensity", 45, 170, 5, String),
+  c.when(section("Fur", [c.dial("Fineness", "furDensity", 45, 170, 5, String),
     c.dial("Clumping", "furClump", 0, 1, 0.05), c.dial("Combed", "furComb", 0, 1.6, 0.05)]), () => uses("fur"));
   section("Camera", [c.dial("Lens", "lens", 24, 135, 1, (v) => `${v} mm`), c.dial("Aperture", "blur", 0, 1, 0.05, (v) => (v ? `f/${(1.2 / v).toFixed(1).replace(/\.0$/, "")}` : "Sharp")),
     c.when(c.dial("Focus", "focus", -1, 1, 0.05, (v) => (v ? `${v < 0 ? "" : "+"}${Math.round(v * 100)}` : "Word")), () => h.get().blur > 0)]);
