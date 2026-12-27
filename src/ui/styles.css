@@ -1,5 +1,5 @@
 /* VibeType interface. Rules and reasons are in DESIGN.md. */
-@font-face { font-family: "Instrument Sans"; src: url("./fonts/instrument-sans-latin.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Instrument Sans"; src: url("../fonts/instrument-sans-latin.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
 
 :root {
   color-scheme: light dark;

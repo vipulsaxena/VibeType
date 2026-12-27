@@ -1,7 +1,8 @@
 import * as THREE from "three";
-import { COLORS, makeMaterial, type StyleId } from "./materials";
-import { pieceColors, pieceGeometry, pieceMaterial, type PieceId } from "./pack";
-import { rng, type Scene } from "./state";
+import { COLORS, makeMaterial, type StyleId } from "../materials/styles";
+import { pieceColors, pieceGeometry, pieceMaterial, type PieceId } from "../materials/pack";
+import type { Scene } from "../scene/state";
+import { rng } from "../scene/random";
 
 /** Loose pieces hanging in the air around the words, made of whatever the letters are made of. */
 export function floaters(S: Scene, span: THREE.Vector2, first: StyleId): THREE.Object3D[] {

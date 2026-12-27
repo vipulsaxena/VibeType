@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { StyleId } from "./materials";
+import type { StyleId } from "../materials/styles";
 import { BACKDROPS, INTERACTIONS, type LightId, type Scene } from "./state";
 
 const MATERIAL: Record<StyleId, string> = {

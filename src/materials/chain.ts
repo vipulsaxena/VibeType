@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Font } from "three/examples/jsm/loaders/FontLoader.js";
-import { glyphField } from "./inflate";
-import { makeMaterial } from "./materials";
+import { glyphField } from "../type/inflate";
+import { makeMaterial } from "./styles";
 
 /** Thin a filled glyph to one-pixel centre lines (Zhang-Suen). */
 function thin(m: Uint8Array, n: number) {

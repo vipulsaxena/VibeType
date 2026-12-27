@@ -1,4 +1,4 @@
-import { STYLE_IDS, type StyleId } from "./materials";
+import { STYLE_IDS, type StyleId } from "../materials/styles";
 
 export type Layout = "stack" | "press" | "arc" | "wave" | "scatter";
 export type LightId = "softbox" | "strips" | "gels" | "daylight";
@@ -64,15 +64,8 @@ export const DEFAULT: Scene = {
   ...BASE, mix: ["sprinkles"], over: {}, ...INTERACTIONS.Chocolate,
 };
 
-export function rng(seed: number, i: number, salt = 0) {
-  let t = (seed * 374761393 + i * 668265263 + salt * 2147483647) | 0;
-  t = Math.imul(t ^ (t >>> 13), 1274126177);
-  t = Math.imul(t ^ (t >>> 16), 2246822519);
-  return ((t ^ (t >>> 15)) >>> 0) / 4294967296;
-}
-
 export const encode = (s: Scene) => btoa(unescape(encodeURIComponent(JSON.stringify(s)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-/** Limits for every number a scene link can carry; the same ranges as the dials in ui.ts. */
+/** Limits for every number a scene link can carry; the same ranges as the dials in ui/panel.ts. */
 const LIMITS = {
   puff: [0, 1.6], folds: [0, 1], furLength: [0.04, 0.32], furDensity: [45, 170], furClump: [0, 1], furComb: [0, 1.6], tumble: [0, 1.5],
   spacing: [-0.15, 0.4], lightAngle: [-80, 80], lens: [24, 135], drip: [0, 1], floating: [0, 1], blur: [0, 1], seed: [0, 1e6],

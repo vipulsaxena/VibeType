@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { rng } from "../../src/scene/random";
+import { ASSORTED, decode, DEFAULT, encode, useMaterial, type Scene } from "../../src/scene/state";
+
+const link = (o: object) => encode({ ...DEFAULT, ...o } as Scene);
+
+describe("scene links", () => {
+  it("come back exactly as they were sent", () => {
+    const S: Scene = { ...DEFAULT, text: "héllo\n世界", tint: "#ff0000", over: { 1: { style: "chrome", color: "#00ff00" } } };
+    expect(decode(encode(S))).toEqual(S);
+  });
+  it("clamp numbers that would hang the page", () => {
+    const S = decode(link({ furDensity: 1e9, floating: 500, lens: -4 }))!;
+    expect([S.furDensity, S.floating, S.lens]).toEqual([170, 1, 24]);
+  });
+  it("drop unknown materials, colours, formats and fields", () => {
+    const S = decode(link({ mix: ["lava"], backdrop: "url(x)", ratio: "3:7", extra: 1, over: { 0: { style: "lava", color: "red" } } }))!;
+    expect(S.mix).toEqual(DEFAULT.mix);
+    expect([S.backdrop, S.ratio]).toEqual([DEFAULT.backdrop, DEFAULT.ratio]);
+    expect(S.over[0]).toEqual({});
+    expect(S).not.toHaveProperty("extra");
+  });
+  it("cut long text and reject nonsense", () => {
+    expect(decode(link({ text: "a".repeat(500) }))!.text).toHaveLength(80);
+    expect(decode("not a scene")).toBeNull();
+  });
+  it("give every number a limit", () => {
+    const wild = Object.fromEntries(Object.entries(DEFAULT).filter(([, v]) => typeof v === "number").map(([k]) => [k, 1e12]));
+    for (const [k, v] of Object.entries(decode(link(wild))!)) if (typeof v === "number") expect(v, k).toBeLessThanOrEqual(1e6);
+  });
+});
+
+describe("changing the material", () => {
+  it("keeps colours, single letters and moved dials, and tunes the rest", () => {
+    const S: Scene = { ...DEFAULT, tint: "#123456", over: { 0: { style: "fur" } }, lens: 50 };
+    const next = { ...S, ...useMaterial(["balloon"], S) };
+    expect(next).toMatchObject({ mix: ["balloon"], tint: "#123456", over: { 0: { style: "fur" } }, lens: 50, puff: 1.3, folds: 0.8 });
+  });
+  it("is undone by going back", () => {
+    const there = { ...DEFAULT, ...useMaterial(ASSORTED, DEFAULT) };
+    expect({ ...there, ...useMaterial(DEFAULT.mix, there) }).toEqual(DEFAULT);
+  });
+});
+
+it("random numbers repeat and stay in range", () => {
+  const a = Array.from({ length: 200 }, (_, i) => rng(7, i, 3));
+  expect(a).toEqual(Array.from({ length: 200 }, (_, i) => rng(7, i, 3)));
+  expect(Math.min(...a)).toBeGreaterThanOrEqual(0);
+  expect(Math.max(...a)).toBeLessThan(1);
+});

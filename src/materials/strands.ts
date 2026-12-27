@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { FX_LAYER } from "./fur";
-import type { Room } from "./inflate";
-import { rng } from "./state";
+import type { Room } from "../type/inflate";
+import { rng } from "../scene/random";
 
 /**
  * Long fur as real strands: every hair is a curved, tapered ribbon that turns to face the camera.

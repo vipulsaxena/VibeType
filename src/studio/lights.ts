@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { LightId } from "./state";
+import type { LightId } from "../scene/state";
 
 /**
  * A photographic studio built from light panels and rendered to a high-resolution

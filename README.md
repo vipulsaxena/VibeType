@@ -30,6 +30,7 @@ Needs Node 22.19 or newer (`.node-version`), and a browser with WebGL 2. The pic
 | Balloon simulation | Our own cloth solver in a Web Worker, meshed with Delaunator |
 | Fonts | opentype.js, loaded only when a font is uploaded |
 | Interface | Plain DOM and CSS, no framework |
+| Checks | Vitest for units, Playwright for the built site in a real browser, ESLint, GitHub Actions on `main` and pull requests |
 | Hosting | Cloudflare Workers static assets, deployed with Wrangler |
 
 There is no server code, database, account or tracking. The last scene is remembered in the browser's local storage.
@@ -37,9 +38,17 @@ Exact versions are in `package.json`.
 
 ## How it works
 
-1. The text and every setting live in one JSON object, the `Scene` (`src/state.ts`).
+1. The text and every setting live in one JSON object, the `Scene` (`src/scene/state.ts`).
 2. Each letter is built from its font outline: a distance field for most materials, a simulated foil sheet for balloons, centre lines for yarn and chain. Anything that sticks out measures the gap in front of it first, so counters stay open.
-3. `src/still.ts` averages many slightly shifted renders for clean edges, soft shadows and lens blur, then stops drawing.
+3. `src/studio/still.ts` averages many slightly shifted renders for clean edges, soft shadows and lens blur, then stops drawing.
+
+The code is split by job: `src/app` (the running studio), `src/scene` (what a picture is), `src/type` (letter shapes), `src/materials`, `src/studio` (light and rendering) and `src/ui` (the panel).
+
+| Command | Does |
+| --- | --- |
+| `npm run dev` | Local server |
+| `npm run check` | Types, lint, unit tests and the browser test |
+| `npm run build` | Static files in `dist` |
 
 | Read | For |
 | --- | --- |

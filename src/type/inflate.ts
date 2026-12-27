@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Font } from "three/examples/jsm/loaders/FontLoader.js";
-import { rng } from "./state";
+import { rng } from "../scene/random";
 import { MarchingCubes } from "three/examples/jsm/objects/MarchingCubes.js";
 
 /**

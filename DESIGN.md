@@ -8,7 +8,7 @@ Values live in `src/styles.css`.
 ## The ten principles, applied
 
 1. **Innovative.** Only where it helps: tap a letter to change that letter.
-2. **Useful.** A control that would do nothing now is not shown. No fur, no fur dials (`when` in `ui.ts`).
+2. **Useful.** A control that would do nothing now is not shown. No fur, no fur dials (`when` in `ui/controls.ts`).
 3. **Aesthetic.** Alignment, spacing and one typeface do the work. No ornament. A control looks like what it does: a value is a tuning scale, a direction is something you turn.
 4. **Understandable.** Plain names: Material, Lighting, Format. Every slider shows its value.
 5. **Unobtrusive.** The picture gets all the space left of the panel. Messages take the one small line beneath it, never a box on top.

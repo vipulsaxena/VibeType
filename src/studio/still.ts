@@ -4,7 +4,7 @@ import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { FX_LAYER } from "./fur";
+import { FX_LAYER } from "../materials/fur";
 
 const halton = (i: number, b: number) => {
   let f = 1, r = 0;
