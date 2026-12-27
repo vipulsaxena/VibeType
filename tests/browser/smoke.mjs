@@ -14,7 +14,7 @@ const browser = await chromium.launch({
 const LIGHT = { text: "l", mix: ["bubble"], floating: 0, blur: 0, wind: 0 }; // quick to draw without a graphics card
 const scene = (o) => `#${Buffer.from(JSON.stringify({ ...LIGHT, ...o })).toString("base64url")}`;
 
-const opener = (mine) => async (hash, options = {}, query = "") => {
+const opener = (mine) => async (hash, { compact, ...options } = {}, query = "") => {
   const context = await browser.newContext({ viewport: { width: 400, height: 300 }, ...options }), page = await context.newPage(), trouble = [];
   mine.push(context);
   page.setDefaultTimeout(process.env.CI ? 120000 : 60000); // GitHub’s machines are slower
@@ -22,6 +22,8 @@ const opener = (mine) => async (hash, options = {}, query = "") => {
   page.on("pageerror", (e) => trouble.push(e.message));
   page.on("console", (m) => m.type() === "error" && trouble.push(m.text()));
   page.on("request", (r) => !r.url().startsWith(url) && !/^(blob|data):/.test(r.url()) && trouble.push(`outside request: ${r.url()}`));
+  // the studio opens small; most tests need every control
+  if (!compact) await page.addInitScript(() => sessionStorage.setItem("vibetype-view", "full"));
   await page.addInitScript(() => {
     // count draws, to know when the studio rests; a small texture limit keeps the export quick (Unity keeps the letters in textures, and needs the real one)
     window.draws = 0;
@@ -48,12 +50,61 @@ async function rests(page) {
 }
 
 const tests = {
+  async "opens small, and grows into the full studio and back"(open) {
+    for (const viewport of [{ width: 1000, height: 640 }, { width: 390, height: 780 }]) {
+      const { page, trouble } = await open(scene({}), { compact: true, viewport });
+      const seen = () => page.evaluate(() => {
+        const box = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom }; };
+        return { panel: box("#panel"), crop: box("#crop"), all: document.querySelector(".all").checkVisibility(), canvas: document.querySelector("#stage").getAnimations().length };
+      });
+      const apart = ({ panel, crop }) => assert.ok(crop.r <= panel.l + 1 || crop.b <= panel.t + 1, "the picture lies beside the panel: " + JSON.stringify({ panel, crop }));
+      const whole = ({ crop }) => assert.ok(crop.r - crop.l > 150 && crop.b - crop.t > 150 && crop.l >= 0 && crop.t >= 0, "the picture is large and in sight: " + JSON.stringify(crop));
+      const arrived = () => page.waitForFunction(() => !document.body.classList.contains("gliding"));
+      const small = await seen();
+      apart(small); whole(small);
+      assert.equal(small.all, false);
+      assert.ok(await find(page, "Generate").then((b) => b.evaluate((n) => n.getBoundingClientRect().width > 100)));
+      await page.click(".size"); await arrived();
+      const full = await seen();
+      apart(full); whole(full);
+      assert.equal(full.all, true); assert.equal(full.canvas, 0, "nothing keeps holding the picture");
+      await page.click(".size"); await arrived();
+      const back = await seen();
+      assert.deepEqual(back.crop, small.crop); assert.deepEqual(back.panel, small.panel);
+      assert.deepEqual(trouble, []);
+    }
+  },
+  async "has its own words until somebody writes some"(open) {
+    const { page, trouble } = await open("", { compact: true }), words = () => page.inputValue("textarea");
+    const first = await words();
+    assert.match(first, /\S+\n\S+/);
+    const generate = async () => {
+      await press(page, "Generate");
+      await page.waitForFunction(() => document.querySelector("#joke").textContent.length > 8); // it says something silly
+      await page.waitForFunction(() => !document.body.classList.contains("making"));
+    };
+    await generate();
+    assert.notEqual(await words(), first);
+    await page.fill("textarea", "mine");
+    await page.waitForTimeout(700); // the table is cleared once the hand has come to rest
+    await page.waitForFunction(() => !document.body.classList.contains("making"));
+    await page.evaluate(() => document.activeElement.blur());
+    await generate();
+    assert.equal(await words(), "mine");
+    await page.reload();
+    await page.waitForSelector('html[data-ready="1"]', { state: "attached" });
+    assert.equal(await words(), "mine");
+    assert.deepEqual(trouble, []);
+  },
   async "edits, undoes, saves and then rests"(open) {
     const { page, trouble } = await open(scene({}));
     await press(page, "Glass");
     assert.equal(await down(page, "Glass"), "true");
     await press(page, "Undo");
     assert.equal(await down(page, "Bubble"), "true");
+    await press(page, "Redo");
+    assert.equal(await down(page, "Glass"), "true");
+    await press(page, "Undo");
     await page.fill("textarea", "ok");
     assert.ok(await rests(page), "drawing stops once the picture is sharp");
     const file = page.waitForEvent("download");
@@ -73,7 +124,7 @@ const tests = {
   },
   async "gives every material its own dials"(open) {
     const { page, trouble } = await open(scene({ mix: ["cereal"] }));
-    const dials = () => page.evaluate(() => [...document.querySelectorAll("#panel > section .dial")].filter((d) => !d.hidden && !d.inert).map((d) => d.firstChild.textContent));
+    const dials = () => page.evaluate(() => [...document.querySelectorAll("#panel .all > section .dial")].filter((d) => !d.hidden && !d.inert).map((d) => d.firstChild.textContent));
     const count = async (...names) => { const has = await dials(); return names.map((n) => has.includes(n)); };
     assert.deepEqual(await count("Cereal size", "Cereal amount", "Inflate", "Fur length"), [true, true, false, false]);
     assert.ok(await rests(page));

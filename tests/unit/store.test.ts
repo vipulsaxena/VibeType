@@ -19,6 +19,15 @@ describe("undo", () => {
     s.undo(); expect([s.scene.lens, s.scene.text]).toEqual([40, DEFAULT.text]);
     s.undo(); expect(s.scene.lens).toBe(50);
   });
+  it("goes forward again, until something new is made", () => {
+    const s = new Store(true);
+    s.set({ lens: 50 }); now += 2000; s.set({ lens: 40 });
+    s.undo(); s.undo(); s.redo();
+    expect([s.scene.lens, s.undoable, s.redoable]).toEqual([50, true, true]);
+    s.redo(); expect([s.scene.lens, s.redoable]).toEqual([40, false]);
+    s.undo(); now += 2000; s.set({ blur: 0.4 });
+    expect(s.redoable).toBe(false);
+  });
   it("reports every changed key, so the picture follows", () => {
     const s = new Store(true), seen: string[][] = [];
     s.onChange = (k) => { seen.push(k); };

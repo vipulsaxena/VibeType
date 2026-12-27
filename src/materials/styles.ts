@@ -35,7 +35,7 @@ export const COLORS: Record<StyleId, string[]> = {
   chrome: ["#f4f5f7"],
   glass: ["#bfe3ff", "#ffc4dd", "#cfc6ff"],
   bubble: ["#f8dcea"],
-  chain: ["#e0b071"],
+  chain: ["#e3bb8b"],
   // near-white means "keep the assortment" for the first two
   cereal: ["#fefefe"],
   sprinkles: ["#fefefe"],
@@ -46,7 +46,7 @@ export const COLORS: Record<StyleId, string[]> = {
   knit: ["#bf9f88", "#8fa3bd", "#d98c7a"], moss: ["#40561f"], chenille: ["#dc5a90", "#565378", "#e8b23c"], opal: ["#ffffff"],
 };
 
-const METALS = ["#e0b071", "#dfe2e8", "#e3a48f", "#c98a55"];
+const METALS = ["#e3bb8b", "#dfe2e8", "#e3a48f", "#c98a55"];
 /** What keeps its own colour: it would stop looking like itself in another one. */
 export const TRUE_COLOR = new Set<StyleId>(["chrome", "cereal", "sprinkles", "print", "opal", "nacre"]);
 /** What the colours of a word have in common. */
@@ -156,7 +156,7 @@ export function makeMaterial(style: SolidId, tint: string): THREE.MeshPhysicalMa
     case "bubble": return skin(tint);
     case "chain":
       return new THREE.MeshPhysicalMaterial({
-        color: tint, metalness: 1, roughness: 0.16, envMapIntensity: 1.8,
+        color: tint, metalness: 1, roughness: 0.3, envMapIntensity: 2.1, // satin, like brushed gold
       });
   }
 }
@@ -168,7 +168,7 @@ export const TRAITS: Partial<Record<StyleId, [Trait, Trait]>> = {
   fur: [{ name: "Fur length", min: 0.35, max: 1.7 }, { name: "Fur density", min: 0.1, max: 1.5 }],
   plush: [{ name: "Pile length", min: 0.4, max: 1.6 }, { name: "Pile density", min: 0.4, max: 1.8 }],
   yarn: [{ name: "Yarn thickness", min: 0.6, max: 1.8 }, { name: "Winding", min: 0.45, max: 1.3 }],
-  chain: [{ name: "Link size", min: 0.65, max: 1.5 }, { name: "Link thickness", min: 0.6, max: 1.35 }],
+  chain: [{ name: "Link size", min: 0.5, max: 1.25 }, { name: "Link thickness", min: 0.6, max: 1.35 }],
   cereal: [{ name: "Cereal size", min: 0.6, max: 1.35 }, { name: "Cereal amount", min: 0.1, max: 1 }],
   sprinkles: [{ name: "Sprinkle size", min: 0.7, max: 2 }, { name: "Sprinkle amount", min: 0.1, max: 1 }],
   prism: [{ name: "Bubble size", min: 0.4, max: 2 }, { name: "Bubbles", min: 0, max: 2.5 }],

@@ -13,6 +13,13 @@ export const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial
 };
 export const btn = (label: string, onclick: () => void, className = "") => el("button", { type: "button", textContent: label, onclick, className });
 
+/** A round key with a drawing on it. */
+export const round = (label: string, path: string, act: () => void, className = "") => {
+  const b = btn("", act, `round ${className}`);
+  b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+  b.setAttribute("aria-label", label); b.title = label;
+  return b;
+};
 
 /** The printed scale around an instrument, with a longer mark every so often. */
 function ring(marks: number, long = 1) {

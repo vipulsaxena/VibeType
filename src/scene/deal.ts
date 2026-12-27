@@ -3,7 +3,6 @@ import { anyColor, COLORS, DEALT, STYLE_IDS, TONE_IDS, TRAITS, TRUE_COLOR, type 
 import { rng } from "./random";
 import { BACKDROPS, ELEMENT_IDS, HAND, homeOf, MOTION_IDS, recipe, SET_IDS, SPOT_IDS, under, WEATHER_IDS, type LightId, type Scene, type SetId, type WeatherId } from "./state";
 
-const LINKS: Traits = { chain: [1.35, 1] }; // large enough to be read beside solid letters
 /** What a hand of several materials can hold besides `DEALT`. */
 const MORE: StyleId[] = ["fur", "balloon", "bubble", "yarn", "crystal", "glass"];
 /** Colours an open place can have: hue from and to, strength, lightness. A sky at noon or at dusk; grass, straw, heather. */
@@ -43,7 +42,7 @@ export function deal(seed: number, S: Scene, mixed = S.mix.length > 1): Partial<
   const mix = mixed ? deck.slice(0, 8 + Math.floor(r(0, 121) * 9)).map((d) => d.id) : [one(STYLE_IDS.filter((id) => id !== S.mix[0]), 121)];
   mix.forEach((id, i) => {
     const both = TRAITS[id];
-    if (both) traits[id] = both.map((t, k) => { const base = LINKS[id]?.[k] ?? 1; return Math.min(t.max, Math.max(t.min, +(base * (0.78 + 0.5 * r(i, 122 + k))).toFixed(2))); }) as [number, number];
+    if (both) traits[id] = both.map((t, k) => { return Math.min(t.max, Math.max(t.min, +(0.78 + 0.5 * r(i, 122 + k)).toFixed(2))); }) as [number, number];
   });
   let weather: WeatherId = pick(WEATHER_IDS.map((id) => [id, id === "clear" ? 3 : id === S.weather ? 0 : 1]), r(0, 130));
   const tone: ToneId = one(TONE_IDS.filter((t) => t !== S.tone && !(weather === "night" && t === "deep")), 131);

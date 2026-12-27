@@ -3,10 +3,12 @@ import { COLORS, FAMILIES, inflates, STYLE_IDS, TONE_IDS, TRAITS, traitsOf, TRUE
 import { MIXED } from "../materials/pack";
 import { PRINT_IDS, type PrintId } from "../materials/prints";
 import { BACKDROPS, ELEMENT_IDS, elementsOf, mixFrom, mixWith, PLACES, SOME, RATIOS, useMaterial, usePlace, type ElementId, type Layout, type LightId, type MotionId, type Scene, type SetId, type SpotId, type WeatherId } from "../scene/state";
-import { calm } from "../app/dom";
+import { ours } from "../scene/words";
+import { $, calm } from "../app/dom";
 import { countOf } from "../studio/air";
 import type { LookId } from "../studio/develop";
-import { btn, Controls, el, group, row } from "./controls";
+import { btn, Controls, el, group, round, row } from "./controls";
+import { dealKey } from "./dealkey";
 const PICTURES = import.meta.glob<string>("./materials/*.webp", { eager: true, import: "default", query: "?url" });
 const SETS: Record<SetId, string> = { plain: "Plain", wall: "Wall", sky: "Sky", water: "Water", meadow: "Meadow" };
 
@@ -53,6 +55,11 @@ export type Hooks = {
   /** Another picture of the same words: in one material, or in a mix. */
   generate?: (mixed: boolean) => void;
   undoable: () => boolean;
+  redo: () => void;
+  redoable: () => boolean;
+  /** Only the words and Generate, or all of it. */
+  compact: () => boolean;
+  show: (compact: boolean) => void;
   /** Go to the next flash of lightning and hold it. */
   strike: () => void;
   /** Another renderer may know fewer materials and places. */
@@ -63,41 +70,47 @@ export type Hooks = {
 
 export function buildPanel(root: HTMLElement, h: Hooks) {
   const c = new Controls(h.get, h.set);
-  let into: HTMLElement = root;
-  const section = (title: string, kids: (Node | string)[], state: Node[] = []) => { const s = group(title, kids, state, into === root ? 2 : 3); into.append(s); return s; };
+  const all = el("div", { className: "all" }); // everything but the words: the compact studio does without
+  let into: HTMLElement = all;
+  const section = (title: string, kids: (Node | string)[], state: Node[] = []) => { const s = group(title, kids, state, into === all ? 2 : 3); into.append(s); return s; };
   /** What belongs together: the letters, the elements, the scene. The groups that follow stand in it. */
-  const chapter = (title: string) => { into = el("section", { className: "part" }, [el("h2", { textContent: title })]); root.append(into); };
+  const chapter = (title: string) => { into = el("section", { className: "part" }, [el("h2", { textContent: title })]); all.append(into); };
   const uses = (...ids: StyleId[]) => Array.from({ length: h.count() }, (_, i) => h.resolved(i).style).some((s) => ids.includes(s));
   /** One letter, or a word of one or two materials. In a larger mix the dials would be a wall: tap a letter to reach its own. */
   const dialled = (id: StyleId) => {
     const i = h.selected();
     return i !== null ? h.resolved(i).style === id : uses(id) && new Set(Array.from({ length: h.count() }, (_, k) => h.resolved(k).style)).size < 3;
   };
-  const undo = btn("Undo", h.undo);
-  c.follow(() => { undo.disabled = !h.undoable(); });
-  root.append(el("header", {}, [el("h1", { textContent: "Vibe.type" }), undo]));
+  const undo = round("Undo", "M9 14 4.500 9.500 9 5M4.500 9.500H14a5 5 0 0 1 0 10h-3", h.undo), redo = round("Redo", "M15 14l4.500-4.500L15 5M19.500 9.500H10a5 5 0 0 0 0 10h3", h.redo);
+  const MORE = "M4 8h9M19 8h1M4 16h1M11 16h9M16 5.500v5M8 13.500v5", LESS = "M19 5l-5.500 5.500M13.500 6v4.500H18M5 19l5.500-5.500M10.500 18v-4.500H6";
+  const size = round("All controls", MORE, () => h.show(!h.compact()), "size");
+  c.follow(() => {
+    undo.disabled = !h.undoable(); redo.disabled = !h.redoable();
+    const small = h.compact(), name = small ? "All controls" : "Fewer controls";
+    if (size.getAttribute("aria-label") === name) return;
+    size.setAttribute("aria-label", name); size.title = name;
+    size.querySelector("path")!.setAttribute("d", small ? MORE : LESS);
+  });
+  root.append(el("header", {}, [el("h1", { textContent: "Vibe.type" }), el("div", { className: "back" }, [undo, redo]), size]));
 
   // ── Text
   let making = false, open = false; // new letters are on their way; the mix is being put together: a tile now adds or takes away
-  let busy: (on: boolean) => void = () => {};
+  let busy: (on: boolean, well?: boolean) => void = () => {};
   const text = el("textarea", { rows: 2, maxLength: 80, spellcheck: false });
   text.setAttribute("aria-label", "Your text");
   text.placeholder = "Type something";
+  text.onfocus = () => { if (ours(text.value)) requestAnimationFrame(() => text.select()); }; // the first key replaces words nobody wrote
   text.oninput = () => h.set({ text: text.value });
   c.follow(() => { if (document.activeElement !== text) text.value = h.get().text; });
   if (h.generate) {
     const deal = () => { if (h.count() && !making) h.generate!(open || h.get().mix.length > 1); };
-    const go = btn("", deal, "deal"), word = el("span", { textContent: "Generate" });
-    go.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg><i class="glide" aria-hidden="true"></i>';
-    go.prepend(word);
-    go.setAttribute("aria-label", "Generate"); go.title = "Another picture of these words: new materials, colours, place, light, weather and elements";
-    // the key itself says that it is at work. It keeps the focus, but takes no second press
-    busy = (on) => { making = on; word.textContent = on ? "Generating" : "Generate"; go.setAttribute("aria-label", word.textContent); go.setAttribute("aria-busy", String(on)); go.setAttribute("aria-disabled", String(on)); };
+    const { key: go, busy: work } = dealKey(deal);
+    busy = (on, well) => { making = on; work(on, well); };
     c.follow(() => { go.disabled = !h.count(); });
     text.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); deal(); } };
     root.append(el("div", { className: "ask" }, [text, go]));
   } else root.append(text);
-
+  root.append(all);
 
   // ── Letters. Material: for the whole word, or for the letter that is selected
   chapter("Letters");
@@ -269,12 +282,12 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
     // a flash is over before a finger is on Pause
     c.when(row(btn("Stop at a flash", h.strike)), () => h.get().weather === "rain" && h.get().lightning > 0)]);
 
-  into = root;
+  into = all;
   section("Format", [c.row(4, Object.keys(RATIOS).map((r) => [btn(r, () => h.set({ ratio: r })), () => h.get().ratio === r]))]);
 
   // ── Everything else
   const more = el("details", {}, [el("summary", { textContent: "Fine-tune" })]);
-  root.append(more);
+  all.append(more);
   into = more;
   section("Arrangement", [c.choice(LAYOUTS, "layout", 3), c.dial("Tumble", "tumble", 0, 1.5, 0.05), c.dial("Spacing", "spacing", -0.15, 0.4, 0.01),
     row(btn("Shuffle", () => h.set({ seed: Math.floor(Math.random() * 1e6) })))]);
@@ -299,12 +312,17 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
   file.onchange = () => { if (file.files?.[0]) h.font(file.files[0]); file.value = ""; };
   section("Font", [row(el("label", { className: "file" }, ["Use my font", file]))]);
   const engine = h.engine;
-  if (engine) c.when(section("Render engine", [c.row(2, (Object.keys(ENGINES) as EngineId[]).map((id) => [btn(ENGINES[id], () => engine.use(id)), () => engine.now === id]))]), () => engine.there);
+  if (engine) { // it lies on the picture, in sight with the small panel and the large one
+    const which = c.row(2, (Object.keys(ENGINES) as EngineId[]).map((id) => [btn(ENGINES[id], () => engine.use(id)), () => engine.now === id]));
+    which.id = "engine"; which.role = "group"; which.ariaLabel = "Render engine";
+    c.follow(() => { which.hidden = !engine.there; });
+    $("#view").append(which);
+  }
   const clear = el("input", { type: "checkbox" });
   clear.onchange = () => h.clear(clear.checked);
   section("Export", [el("label", { className: "line" }, ["Transparent background", clear]),
     row(btn("Copy image prompt", h.brief), ...(h.link ? [btn("Copy scene link", h.link)] : []))]);
 
   c.sync();
-  return Object.assign(c, { busy: (on: boolean) => busy(on) });
+  return Object.assign(c, { busy: (on: boolean, well?: boolean) => busy(on, well) });
 }

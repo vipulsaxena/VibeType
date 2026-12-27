@@ -215,7 +215,7 @@ export const ELEMENTS: Record<ElementId, Kind[]> = {
     { geo: SHAPES.pearl, mat: physical({ roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1, iridescence: 0.6, iridescenceIOR: 1.6 }), colors: ["#fff6ee", "#ffd9e6", "#fff0c9"], size: 1, share: 0.28, nature: HEAVY }],
   ice: [{ geo: () => pieceGeometry("crystal"), mat: () => pieceMaterial("crystal"), colors: pieceColors("crystal", MIXED), size: 1.05, share: 1, nature: { ...HEAVY, turn: 0.7 } }],
   gold: [
-    { geo: () => linkGeometry().geo, mat: () => makeMaterial("chain", "#ffffff"), colors: COLORS.chain, size: 0.95, share: 0.5, nature: HEAVY },
+    { geo: () => linkGeometry().geo, mat: () => makeMaterial("chain", "#ffffff"), colors: COLORS.chain, size: 0.56, share: 0.5, nature: HEAVY },
     { geo: SHAPES.coin, mat: () => makeMaterial("chain", "#ffffff"), colors: COLORS.chain, size: 1, share: 0.5, nature: { ...HEAVY, turn: 1.4 } }],
   petals: [{ geo: SHAPES.petal, mat: physical({ vertexColors: true, roughness: 0.55, sheen: 1, sheenRoughness: 0.4, clearcoat: 0.12, clearcoatRoughness: 0.5, side: THREE.DoubleSide }), colors: ["#f7a8bd", "#fbc9d4", "#ee7f9e", "#fde4e6"], size: 1.1, share: 1, nature: LIGHT }],
 };

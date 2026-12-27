@@ -29,6 +29,7 @@ body { background: var(--mat); overflow: hidden; -webkit-font-smoothing: antiali
 
 /* ── The scene fills the window; everything else floats over it ── */
 #view { position: fixed; inset: 0; overflow: hidden; }
+#stage, #was { transform-origin: 0 0; }
 #stage { display: block; touch-action: none; transition: opacity 600ms; }
 html:not([data-ready]) #stage { opacity: 0; } /* the first picture comes up, it does not pop */
 #was { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; }
@@ -64,7 +65,7 @@ html:not([data-ready]) #stage { opacity: 0; } /* the first picture comes up, it 
 #fix { flex: none; border-radius: 22px; background: var(--ink) !important; color: var(--paper); font-size: 14px; }
 #dismiss { flex: none; width: 44px; padding: 0; border-radius: 22px; background: none; }
 /* no 3D here: the message is all there is */
-.dark-room :is(#panel, #side, #dock) { display: none; }
+.dark-room :is(#panel, #side, #dock, #engine) { display: none; }
 .dark-room #status { left: 50%; top: 50%; translate: -50% -50%; max-width: min(460px, 100% - 32px); }
 .dark-room #dismiss { display: none; }
 body:has(#shutter.rolling) #status::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--mark); }
@@ -118,19 +119,58 @@ h2, h3 { margin: 0 0 8px; font-size: 15px; line-height: 20px; font-weight: 650; 
   border: 1px solid transparent; background: var(--fill); color: inherit; font: inherit; font-size: 24px; font-weight: 650; line-height: 28px; letter-spacing: -0.025em;
 }
 /* the text, and the key that makes another picture of it */
-.ask { position: relative; border-radius: 18px; background: var(--fill); }
+.ask { position: relative; height: 138px; border-radius: 18px; background: var(--fill); }
 .ask:has(textarea:focus) { outline: 2px solid var(--ink); outline-offset: 2px; }
-#panel .ask textarea { padding-bottom: 0; background: none; border-radius: 18px; outline: none; }
-.deal { position: relative; display: flex; gap: 6px; width: 132px; margin: 4px 10px 10px auto; padding: 0; border-radius: 22px; background: var(--ink); color: var(--paper); font-weight: 650; }
-.deal:not(:disabled):hover { background: var(--ink) !important; opacity: 0.86; }
-.deal svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.deal .glide { display: none; position: absolute; left: 24px; bottom: 7px; width: 84px; margin: 0; --way: 66px; }
-.deal .glide::after { width: 18px; }
-/* at work: the arrow gives way to the marker on its line, and nothing answers the hand */
-.deal[aria-busy="true"] { cursor: default; opacity: 1 !important; transform: none !important; }
-.deal[aria-busy="true"] svg { display: none; }
-.deal[aria-busy="true"] .glide { display: block; }
-.deal[aria-busy="true"] span { translate: 0 -3px; }
+#panel .ask textarea { height: 100%; min-height: 0; padding-bottom: 58px; background: none; border-radius: 18px; outline: none; scrollbar-width: none; }
+.deal { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; width: 140px; height: 44px; padding: 0; border-radius: 22px; overflow: hidden; background: var(--ink); color: var(--paper); font-weight: 650; }
+.deal:not(:disabled):hover { background: var(--ink) !important; }
+.deal:active:not(:disabled, [aria-busy="true"]) { transform: scale(1.04, 0.88); } /* soft, like what it makes */
+.deal svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--move), opacity var(--fast), margin var(--move); }
+.word { position: relative; display: block; line-height: 20px; white-space: pre; transition: translate var(--move); }
+.word > i { display: inline-block; font-style: normal; transform-origin: 50% 85%; }
+@media (hover: hover) {
+  .deal:not(:disabled, [aria-busy="true"], .pleased):hover .word > i { animation: loose 460ms var(--out) calc(var(--i) * 26ms); }
+  .deal:not(:disabled, [aria-busy="true"]):hover svg { transform: translateY(-2px); }
+}
+@keyframes loose { 30% { transform: translateY(-5px) rotate(-7deg) scale(0.96, 1.08); } 65% { transform: translateY(1px) scale(1.08, 0.88); } }
+/* at work: the arrow flies off, and the ball comes to hop along the word */
+.deal[aria-busy="true"] { cursor: default; }
+.deal[aria-busy="true"] svg { transform: translateY(-34px); opacity: 0; margin-right: -26px; }
+.deal[aria-busy="true"] .word { translate: 0 5px; }
+.pleased svg { opacity: 0; transform: translateY(30px); margin-right: -26px; }
+.word > .ball { position: absolute; left: -3.5px; top: -5px; width: 7px; height: 7px; }
+.ball > i { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--mark); transform-origin: 50% 100%; }
+/* a round key with a drawing */
+.round { flex: none; width: 44px; padding: 0; border-radius: 22px; }
+.round svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.back { display: flex; gap: 4px; margin-left: auto; }
+.size { margin-left: 4px; }
+
+/* ── The studio opens small: the words, Generate, and the key to all the rest ── */
+.compact #panel { top: auto; right: auto; left: calc(50% - var(--wide) / 2); bottom: 24px; width: var(--wide); height: 100px; padding: 10px; overflow: hidden; --wide: min(580px, 100vw - 24px); }
+.compact .ask { height: 80px; margin-right: 54px; }
+.compact #panel .ask textarea { padding-right: 160px; padding-bottom: 12px; }
+.compact .deal { bottom: 18px; right: 18px; }
+.compact header { display: contents; }
+.compact .size { z-index: 1; position: absolute; right: 10px; top: 28px; margin: 0; }
+.compact:not(.gliding) :is(.all, h1, .back) { display: none; }
+#side, #dock, #engine { transition: opacity var(--move), visibility 280ms; }
+body:not(.compact) :is(#side, #dock) { transition-delay: 260ms; } /* once the picture has made room */
+.compact :is(#side, #dock) { opacity: 0; visibility: hidden; }
+/* on the way from one to the other every part has its place set by hand, see morph in motion.ts */
+.gliding #panel { right: auto; bottom: auto; overflow: hidden; pointer-events: none; }
+.gliding :is(#mark, #dock, #side) { pointer-events: none; }
+.gliding #mark { visibility: hidden; }
+.gliding #crop { transition: opacity 240ms, left 560ms cubic-bezier(0.32, 0.72, 0, 1), top 560ms cubic-bezier(0.32, 0.72, 0, 1), width 560ms cubic-bezier(0.32, 0.72, 0, 1), height 560ms cubic-bezier(0.32, 0.72, 0, 1); }
+.gliding header { display: contents; }
+.gliding #panel :is(h1, .back, .size, .ask, .all) { position: absolute; margin: 0; }
+/* which engine draws: always in the same corner, beside nothing */
+#engine { position: absolute; z-index: 1; left: 12px; top: 12px; width: 176px; border-radius: 25px; background: var(--paper); font-size: 14px; }
+#engine::before, #engine button { border-radius: 22px; }
+body:not(.dark-room):has(#engine:not([hidden])) #status { top: 70px; }
+/* what the studio mutters while it works */
+#joke { position: absolute; z-index: 1; left: var(--cx, 50%); top: var(--cy, 50%); width: min(420px, 74vw); margin: 0; translate: -50% -50%; text-align: center; text-wrap: balance; font-size: 28px; line-height: 34px; font-weight: 650; letter-spacing: -0.025em; }
+#joke span { display: inline-block; }
 .spots { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 4px; margin: 8px 0; }
 .spots button { padding: 0 2px; font-size: 14px; }
 .grid + .grid, .grid + .cards { margin-top: 8px; }
@@ -259,8 +299,9 @@ details section:first-of-type { margin-top: 0; }
 #result form { display: flex; gap: 8px; justify-content: center; }
 
 @media (max-width: 760px) {
-  #panel { top: 48dvh; left: 0; right: 0; bottom: 0; width: auto; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; }
-  #view { bottom: calc(52dvh - 24px); } /* on under the panel’s round corners, and no further */
+  #panel { --low: max(8px, env(safe-area-inset-bottom)); }
+  body:not(.compact) #panel { top: 48dvh; left: 0; right: 0; bottom: 0; width: auto; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; }
+  body:not(.compact, .gliding) #view { bottom: calc(52dvh - 24px); } /* on under the panel’s round corners, and no further */
   #dock { left: 8px; right: 8px; bottom: 32px; gap: 12px; }
   #side { display: contents; }
   #rail { position: absolute; right: 8px; top: 8px; }
@@ -268,20 +309,22 @@ details section:first-of-type { margin-top: 0; }
   #status { left: 8px; top: 8px; max-width: calc(100% - 74px); }
   #status[data-is="wrong"] { flex-wrap: wrap; justify-content: flex-end; padding: 6px; }
   #wrong { flex: 1 0 calc(100% - 20px); margin: 0 10px; padding-bottom: 0; }
-  header { position: absolute; top: 16px; right: 16px; min-height: 0; }
-  h1 { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-  #panel > textarea, .ask { width: calc(100% - 80px); }
-  .deal { position: absolute; right: 10px; bottom: 10px; width: 44px; margin: 0; }
-  .deal span { display: none; }
-  .deal .glide { left: 10px; bottom: 21px; width: 24px; --way: 14px; }
-  .deal .glide::after { width: 10px; }
-  #making::after { bottom: 68px; } /* the picture goes on under the panel’s round corners */
-  #panel .ask textarea { padding-right: 60px; }
-  #panel textarea { height: 64px; min-height: 64px; padding: 7px 16px; font-size: 20px; line-height: 24px; }
-  header button { min-height: 64px; width: 72px; border-radius: 16px; padding: 0; }
+  header { min-height: 44px; margin-bottom: 12px; }
+  .ask { height: 64px; }
+  .compact #panel { --wide: calc(100vw - 16px); bottom: var(--low); height: 146px; }
+  .compact .ask { height: 126px; margin-right: 0; }
+  .compact #panel .ask textarea { padding: 12px 68px 60px 16px; }
+  .compact .deal { left: 10px; right: 10px; bottom: 10px; width: auto; height: 48px; border-radius: 24px; }
+  .compact .size { top: 18px; right: 18px; background: var(--paper); }
+  #engine { left: 8px; top: 8px; width: 160px; }
+  body:not(.dark-room):has(#engine:not([hidden])) #status { top: 66px; }
+  #joke { font-size: 22px; line-height: 28px; }
+  body:not(.compact) #making::after { bottom: 68px; } /* the picture goes on under the panel’s round corners */
+  body:not(.compact) #panel .ask textarea { padding: 7px 160px 7px 16px; }
+  #panel textarea { font-size: 20px; line-height: 24px; }
   .grid button { font-size: 14px; }
   .places { margin: 0 -16px; padding-inline: 16px; scroll-padding: 16px; }
 }
 @media (max-width: 380px) { #zoomed { display: none; } }
 @media (max-width: 760px) and (max-height: 520px) { #zoom { visibility: hidden; } } /* no room beside the rail: two fingers do it */
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after, *::backdrop, *::details-content { transition: none !important; } #crop.taken::after, #making::before { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after, *::backdrop, *::details-content { transition: none !important; } #crop.taken::after, #making::before, .word > i { animation: none !important; } }

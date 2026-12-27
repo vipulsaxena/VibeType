@@ -35,7 +35,7 @@ Values live in `src/ui/styles.css`.
 - **Type:** Instrument Sans. 24 for the person's words, 22 for the name, 18 for the parts of the panel, 15 for controls and group names (bold), 14 for readouts.
 - **Space:** multiples of 4. 20 between groups, 8 from a group's name to its controls.
 - **Corners:** 24 the panel, 25 the camera’s controls, 18 instruments, 12 to 16 keys and tiles. What sits inside is always rounder by less. The outline of what gets saved has square corners, because the file has.
-- **Motion:** two times, one curve (`--out`: sets off at once, arrives softly). `--fast`, 160 ms, for a state that changes. `--move`, 280 ms, for a thing that goes somewhere: the marker of a row of keys, a dial that makes room, the camera going home. What is in the hand has no transition at all. The only thing that keeps moving is the air, and it can be paused. For people who ask for less motion, everything is at its end at once.
+- **Motion:** two times, one curve, and one exception: the small studio opens into the full one, and closes, in 560 ms on a curve of its own (`morph`), because the whole table moves. Panel and picture go on one clock, and the picture slides finished: it is never drawn worse on the way. The curve (`--out`) sets off at once and arrives softly. `--fast`, 160 ms, for a state that changes. `--move`, 280 ms, for a thing that goes somewhere: the marker of a row of keys, a dial that makes room, the camera going home. What is in the hand has no transition at all. The only thing that keeps moving is the air, and it can be paused. For people who ask for less motion, everything is at its end at once.
 - **Haptics:** touch devices only, and not with less motion. `selection` for a choice and a scale mark, `rigid` at the end of a scale, `light` for other keys, `medium` for the shutter, `success` and `error` for how it ended. Nothing else: a hand that is always buzzed feels nothing.
 
 ## Rules
@@ -43,14 +43,17 @@ Values live in `src/ui/styles.css`.
 - A place and its letters are one picture: something of each must reach the other (a shadow, a colour, a reflection, a blur). A place brings its own best colour and light, but never overrides one the person chose (`usePlace`).
 - Things (materials, elements, places) are chosen by picture, four cards to a row, places in one row of tall ones that scrolls sideways; prints and colours by a chip of themselves; words (light, format) from a row of keys, weather with a line drawing on each key; values on a scale; directions on a round instrument. A value always shows its unit: %, °, mm.
 - Many materials are sorted into four families: Shiny, Clear, Soft, Solid. The family of the chosen one is open.
-- Generate is the one filled key in the panel. While new letters are made it says “Generating” itself, over one marker that glides along a line, and takes no second press; the first start shows the same line under the name. The table is cleared meanwhile, in the light or dark of the tool (`--mat`), and its edges glow. That glow is the only ornament, asked for by the owner. A finished picture comes back whole. New words do the same once the hand has rested.
+- The studio opens small: the words, Generate, and one key for the rest. Within a visit it stays as it was left. Whatever is not needed to get a picture is not in the small view.
+- Until the person writes something the words are the studio’s own: playful, two short lines, others every time. Never change what a person wrote.
+- Generate is the one filled key in the panel, and the one that plays, asked for by the owner. Its letters are loose, like those on the table. While new letters are made it says “Generating”, an orange ball hops along and squashes each letter, and it takes no second press. Then it is pleased for a second. To a screen reader it only says Generate or Generating. The first start stays plain: a line under the name.
+- Meanwhile the cleared table says one silly line at a time (`quips.ts`), never unkind and never about the person. Errors are never silly. The table is cleared meanwhile, in the light or dark of the tool (`--mat`), and its edges glow. That glow is the only ornament, asked for by the owner. A finished picture comes back whole. New words do the same once the hand has rested.
 - The panel has three parts: Letters, Elements, Scene. A line stands between parts, only room between the groups in them. Letters and Elements are built alike: Material, Colour tone, Animation, in that order. Whatever is new goes into the group it belongs to.
 - Generate changes everything but what was decided: the words, the format, the wind, still or floating, one material or a mix, and a camera somebody moved.
 - Pieces around the word travel: down, up, across or around. A sway is always smaller than the way they go, or it looks like shaking.
 - Where pieces gather is the one row where several keys can be down at once; Everywhere lifts them all.
 - The text and all of the letters' material are in view at 900 px of height. The shutter always is.
 - A choice of another kind stands apart: One material or Mix is asked before which. Where a colour can be changed, the way back to its own is beside it, and only while it is needed.
-- The render engine is a two-way switch in Fine-tune, near Export: it changes how the picture is made, not the picture. Without a second engine it is not shown.
+- The render engine is a two-way switch at the top left of the picture, in both views: it changes how the picture is made, not the picture. Without a second engine it is not shown.
 - Light and air share one plate: the same size, the same printed scale. The top of the light knob is in front of the letters, the bottom behind them. It has no end.
 - The mark is the name, Vibe.type, in ink. Nothing beside it. Only the browser tab, too small for a name, shows a v.
 - Touch targets are at least 44 px high. Focus is a 2 px ring with a 2 px offset.
@@ -60,7 +63,7 @@ Values live in `src/ui/styles.css`.
 - The camera is held in the hand: the keys beside the picture only do what the hand does, and Reset shows only when there is something to reset. While it moves, the edges of the picture and its thirds are shown.
 - A value that changes a shape is felt while the hand moves, and settles softly. It never waits for the exact result, and never jumps when that arrives.
 - A material shows only the dials that describe it: air for what is inflated, length and density for fur. No dial for all of them. In a mix of three or more, tap a letter to reach the dials of its material.
-- Undo is always in the same place. Choosing a material keeps the person's colours and single letters.
+- Undo and Redo are two round keys beside the name, always in the same place, pale when there is nowhere to go. Choosing a material keeps the person's colours and single letters.
 - Messages say what is happening or what to do next, in plain words.
 - An error has a mark, a short shake and a key with the way on, and it stays until it is dealt with or solved. It never blames, and says what was kept.
 - Check each change in light, dark and at 320 px wide.

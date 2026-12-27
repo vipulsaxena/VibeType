@@ -40,7 +40,7 @@ The scene, the panel and the letter shapes are shared, so that different rendere
 | Approach | Where | State |
 | --- | --- | --- |
 | 1. Three.js with our own progressive renderer | `src/` | The one people start with |
-| 2. Unity 6 for the web, a switch away in Fine-tune | `unity/`, `src/unity/` | All features, and the same picture: it draws with the same shaders. Built apart, see `unity/README.md` |
+| 2. Unity 6 for the web, a switch away at the top left | `unity/`, `src/unity/` | All features, and the same picture: it draws with the same shaders. Built apart, see `unity/README.md` |
 | 3. and further | – | Only if neither passes the quality gate |
 
 In a browser both draw through WebGL 2, so Unity does not make the picture better or faster by itself, and its film-grade pipeline (HDRP) does not run there.
@@ -55,7 +55,9 @@ In a browser both draw through WebGL 2, so Unity does not make the picture bette
   | Clear | Iridescent glass with air bubbles, glass, frosted, sugared jelly, glitter resin, ice crystal |
   | Soft | Fur, plush, yarn, knit, chenille, opal fur, moss with dew |
   | Solid | Soft-touch vinyl, clay with fingerprints, sponge, cereal, sprinkles |
-- **Generate,** beside the text, makes another picture of the same words: materials, the size of their stitches, links and flakes, how the letters lean, a colour tone (every colour, warm, cool, related, pastel or deep), the place and its colour, light, weather, and what floats around. The place, the tone and the elements are never the same twice in a row, and the colour of the place is picked so the letters stand out from it. What you decided stays: the words, format, wind, still or floating, one material or a mix, and a camera you moved. Undo brings the last one back. New words get the same cleared table while their letters are made
+- **Small at first:** the studio opens with only the text and Generate. One key opens every control and closes them again: panel and picture travel together. Tapping a letter opens them too
+- **Words to start with:** other playful ones on every visit and with every Generate, until you write your own
+- **Generate,** beside the text, makes another picture of the same words: materials, the size of their stitches, links and flakes, how the letters lean, a colour tone (every colour, warm, cool, related, pastel or deep), the place and its colour, light, weather, and what floats around. The place, the tone and the elements are never the same twice in a row, and the colour of the place is picked so the letters stand out from it. What you decided stays: the words, format, wind, still or floating, one material or a mix, and a camera you moved. Undo brings the last one back. While letters are made a ball hops along the word “Generating”, and the cleared table says something silly. New words get the same
 - **Still or floating letters,** with an intensity. They keep floating in a video, and stop where you pause them
 - **Mixing:** one material for the word, one for a single letter (tap it), or Mix, where you put several together
 - **Every material has its own dials,** right under its colour, and in a mix each keeps its own values. The letters follow your hand:
@@ -106,8 +108,8 @@ In a browser both draw through WebGL 2, so Unity does not make the picture bette
 - **Output:** PNG up to 3840 px on the long side (2048 px on touch devices), optionally with a transparent background; a link that carries the whole scene; a written image prompt
 - **Video:** MP4, 1080 px on the short side, 30 frames a second. Film by hand for up to 20 s. Every frame is drawn again afterwards, so it is smooth from a slow phone too. Share opens the phone’s own share sheet
 - **Felt and forgiving:** small taps under the finger on touch devices, soft transitions, and a way on beside every error message. A failed video keeps its take
-- **Render engine:** Three.js or Unity, under Fine-tune, with the same scene. Without the finished Unity engine the switch is hidden
-- **Undo:** 50 steps, with the Undo key or Ctrl/Cmd+Z
+- **Render engine:** Three.js or Unity, switched at the top left of the picture, with the same scene. Without the finished Unity engine the switch is hidden
+- **Undo and redo:** 50 steps, with the two round keys, or Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z (Ctrl/Cmd+Y also goes forward)
 
 ## Tech stack
 
@@ -134,7 +136,7 @@ text and settings ─► Scene (JSON) ─► letter shapes ─► material ─�
 ```
 
 1. **Everything visible comes from one JSON object,** the `Scene` (`src/scene/state.ts`). The panel only changes the scene. That is why undo, links, remembering and a second renderer are cheap. The same scene always gives the same picture: randomness is seeded.
-2. **Each letter is built from its font outline.** Most materials use a distance field turned into a mesh. Bubble letters swell the same field until the holes fold shut. Balloons are a simulated sheet of foil. Yarn and chain follow centre lines. Anything that sticks out measures the gap in front of it first, so holes stay open.
+2. **Each letter is built from its font outline.** Most materials use a distance field turned into a mesh. Bubble letters swell the same field until the holes fold shut. Balloons are a simulated sheet of foil. Yarn and chain follow centre lines; where strokes cross, one chain runs over the other, and the links are smaller round tight bends. Anything that sticks out measures the gap in front of it first, so holes stay open.
 3. **The picture is developed like a long exposure.** `src/studio/still.ts` averages many slightly shifted renders, which gives clean edges, soft shadows from the lamp and from the whole room, and real lens blur. An exported picture averages 96 of them, or 160 with lens blur. Then drawing stops, to spare the battery.
 4. **While a hand is on Inflate** the letters are stretched on a soft spring (`src/app/swell.ts`). The exact shapes are built meanwhile, and start at the size the eye last saw, so nothing jumps. Density of fur and number of pieces change in place, without building anything.
 5. **While the air moves** each frame is finished by itself, with soft shadows and lens blur (`src/studio/instant.ts`), and blended with the last few, which is motion blur. So only what the air moves is seen moving. A device that cannot keep up draws fewer pixels, never so few that hair or glitter turns to steps, and goes back up as soon as it can.

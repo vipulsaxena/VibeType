@@ -87,7 +87,7 @@ export function centreLines(char: string, font: Font, extend = 0.035, spur = 0.0
   return { paths, dots };
 }
 
-const WIRE = 0.0185, LONG = 0.152, WIDE = 0.108;
+const WIRE = 0.0255, LONG = 0.262, WIDE = 0.17;
 
 /** One forged link: a stadium-shaped loop of round wire. */
 class LinkCurve extends THREE.Curve<THREE.Vector3> {
@@ -112,32 +112,83 @@ export function linkGeometry(thick = 1) {
   const at = Math.round(thick * 50), wire = (WIRE * at) / 50; // in steps, so a moving dial does not leave hundreds of shapes behind
   let geo = linkGeos.get(at);
   if (!geo) {
-    linkGeos.set(at, (geo = new THREE.TubeGeometry(new LinkCurve(wire), 72, wire, 14, true)));
+    linkGeos.set(at, (geo = new THREE.TubeGeometry(new LinkCurve(wire), 96, wire, 20, true)));
     geo.userData.cached = true;
   }
   return { geo, wire };
 }
 
-/** Links threaded through each other along the middle of every stroke. */
-export function chainLetter(char: string, font: Font, tint: string, [size, thick]: [number, number] = [1, 1]): THREE.Object3D {
-  const { geo: linkGeo, wire } = linkGeometry(thick);
-  const { paths, dots } = centreLines(char, font);
-  const mats: THREE.Matrix4[] = [];
-  const pitch = (LONG - 4 * wire) * size; // each link just touches the inside of the next
-  const X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1), one = new THREE.Vector3(size, size, size);
-  for (const { pts, closed } of paths) {
-    const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p.x, p.y, 0)), closed);
-    curve.arcLengthDivisions = 600;
-    let n = Math.max(2, Math.round(curve.getLength() / pitch));
-    if (closed && n % 2) n++; // even count, so the last link threads into the first
-    for (let i = 0; i < n; i++) {
-      const u = closed ? i / n : (i + 0.5) / n;
-      const t = curve.getTangentAt(u);
-      const q = new THREE.Quaternion().setFromAxisAngle(Z, Math.atan2(t.y, t.x));
-      q.multiply(new THREE.Quaternion().setFromAxisAngle(X, i % 2 ? 1.05 : -0.52));
-      mats.push(new THREE.Matrix4().compose(curve.getPointAt(u), q, one));
-    }
+/**
+ * Strokes end where they meet. A chain does not: it runs straight on. Ends that lie together and point the same way become one
+ * stroke again; `cross` is where two of them pass, one over the other.
+ */
+export function throughLines(paths: Path[], near = 0.13): { lines: Path[]; cross: THREE.Vector2[] } {
+  const lines = paths.map((p) => ({ ...p })), cross: THREE.Vector2[] = [];
+  type End = { line: Path; last: boolean };
+  const at = ({ line, last }: End) => line.pts[last ? line.pts.length - 1 : 0];
+  /** Which way the stroke leaves its end, seen over a little distance: right at a meeting the centre line wavers. */
+  const out = (e: End) => { const p = e.line.pts, k = Math.min(12, p.length - 1); return at(e).clone().sub(p[e.last ? p.length - 1 - k : k]).normalize(); };
+  for (;;) {
+    const ends = lines.filter((l) => !l.closed).flatMap((line): End[] => [{ line, last: false }, { line, last: true }]);
+    let best: [End, End] | null = null, how = -0.8; // no sharper than about 35 degrees
+    ends.forEach((a, i) => ends.slice(i + 1).forEach((b) => {
+      if (a.line === b.line || at(a).distanceTo(at(b)) > near) return;
+      const d = out(a).dot(out(b));
+      if (d < how) { how = d; best = [a, b]; }
+    }));
+    if (!best) break;
+    const [a, b] = best as [End, End], middle = at(a).clone().add(at(b)).multiplyScalar(0.5);
+    const one = a.last ? a.line.pts : [...a.line.pts].reverse(), two = b.last ? [...b.line.pts].reverse() : b.line.pts;
+    // the last bit before the meeting is bent towards it: leave that out
+    const trim = (p: THREE.Vector2[], from: boolean) => { const k = Math.min(5, Math.floor(p.length / 4)); return from ? p.slice(k) : p.slice(0, p.length - k); };
+    lines.splice(lines.indexOf(b.line), 1);
+    a.line.pts = [...trim(one, false), ...trim(two, true)];
+    if (cross.every((c) => c.distanceTo(middle) > near)) cross.push(middle);
   }
+  const passes = (c: THREE.Vector2) => lines.filter((l) => l.pts.some((p) => p.distanceTo(c) < near * 0.6) && [0, l.pts.length - 1].every((k) => l.pts[k].distanceTo(c) > near)).length;
+  return { lines, cross: cross.filter((c) => passes(c) > 1) };
+}
+
+/** How large the links of a letter may be, 1 for straight strokes: round a tight bend large links would make corners. */
+export function linkScale(lines: Path[]) {
+  let least = 1; // looked at in long steps: a centre line wavers a little where strokes meet
+  for (const { pts, closed } of lines) {
+    const p = pts.filter((_, i) => i % 9 === 0), n = p.length;
+    let turn = 0, long = 0;
+    for (let i = 0; i < n; i++) {
+      if (!closed && (i === 0 || i === n - 1)) continue;
+      const a = p[i].clone().sub(p[(i - 1 + n) % n]), b = p[(i + 1) % n].clone().sub(p[i]);
+      turn += Math.abs(Math.atan2(a.cross(b), a.dot(b)));
+      long += b.length();
+    }
+    if (long > 0.3) least = Math.min(least, long / Math.max(turn, 1e-6) / 0.38);
+  }
+  return Math.max(0.74, least);
+}
+
+/** Links threaded through each other along the middle of every stroke. */
+export function chainLetter(char: string, font: Font, tint: string, [dial, thick]: [number, number] = [1, 1]): THREE.Object3D {
+  const { paths, dots } = centreLines(char, font);
+  const { lines, cross } = throughLines(paths), fits = linkScale(lines), size = dial * fits;
+  const { geo: linkGeo, wire } = linkGeometry(thick * (1 + 0.8 * (1 - fits))); // small links keep their weight
+  const mats: THREE.Matrix4[] = [];
+  const pitch = LONG - 4 * wire; // each link just touches the inside of the next
+  const X = new THREE.Vector3(1, 0, 0);
+  lines.forEach(({ pts, closed }, k) => {
+    const lift = (p: THREE.Vector2) => cross.reduce((z, c) => z + (k % 2 ? -1 : 1) * 0.075 * size * Math.exp(-((p.distanceTo(c) / (0.2 * size)) ** 2)), 0);
+    const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p.x, p.y, lift(p))), closed);
+    curve.arcLengthDivisions = 600;
+    const long = curve.getLength(), many = long / (pitch * size);
+    // round a ring every second link lies flat; an open stroke begins and ends with a flat one
+    const n = closed ? Math.max(4, 2 * Math.round(many / 2)) : Math.max(1, 2 * Math.round((many - 1) / 2) + 1);
+    const joint = (i: number) => curve.getPointAt(closed ? (i % n) / n : i / n);
+    for (let i = 0; i < n; i++) {
+      const a = joint(i), b = joint(i + 1), along = b.clone().sub(a), own = THREE.MathUtils.clamp(along.length() / pitch, size * 0.72, size * 1.25);
+      const q = new THREE.Quaternion().setFromUnitVectors(X, along.normalize());
+      q.multiply(new THREE.Quaternion().setFromAxisAngle(X, i % 2 ? 1.16 : -0.3));
+      mats.push(new THREE.Matrix4().compose(a.add(b).multiplyScalar(0.5), q, new THREE.Vector3(own, own, own)));
+    }
+  });
   const group = new THREE.Group();
   const mat = makeMaterial("chain", tint);
   const links = new THREE.InstancedMesh(linkGeo, mat, Math.max(1, mats.length));
@@ -146,7 +197,7 @@ export function chainLetter(char: string, font: Font, tint: string, [size, thick
   links.castShadow = links.receiveShadow = true;
   group.add(links);
   for (const d of dots) {
-    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.095 * size, 64, 48), mat);
+    const bead = new THREE.Mesh(new THREE.SphereGeometry(0.1 * Math.min(dial, 1.1), 64, 48), mat);
     bead.position.set(d.x, d.y, 0);
     bead.castShadow = bead.receiveShadow = true;
     group.add(bead);

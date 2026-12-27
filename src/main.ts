@@ -5,17 +5,22 @@ import { Engine, ENGINE } from "./app/engine";
 import { Output } from "./app/output";
 import { Stage } from "./app/stage";
 import { Store } from "./app/store";
+import { View } from "./app/view";
 import { Word } from "./app/word";
 import { Film, filmSize, LENGTH } from "./app/film";
 import { deal } from "./scene/deal";
 import { homeOf, type Scene } from "./scene/state";
+import { newWords, ours } from "./scene/words";
 import { feelKeys } from "./ui/haptics";
 import { settle, shake } from "./ui/motion";
 import { buildPanel } from "./ui/panel";
+import { mutter } from "./ui/quips";
 
+const chance = () => Math.floor(Math.random() * 1e6); // the only place it comes from
 const manual = new URLSearchParams(location.search).has("manual"); // tests drive the frames themselves
-const store = new Store(manual), scene = () => store.scene;
+const store = new Store(manual, chance()), scene = () => store.scene;
 const stage = new Stage(scene, manual), word = new Word(stage, scene, manual), output = new Output(stage, store, word);
+const view = new View(stage, manual, () => store.onSync());
 
 // ── What each change costs: relighting is instant, reframing nearly so, new letters take a moment ──
 const LIGHT = new Set<keyof Scene>(["light", "lightAngle", "backdrop", "look", "weather", "weatherAmount", "lightning"]), AIR = new Set<keyof Scene>(["wind", "windAngle", "moment"]), LENS = new Set<keyof Scene>(["lens", "blur", "focus", ...VIEW_KEYS]);
@@ -25,11 +30,12 @@ const AROUND = new Set<keyof Scene>(["floating", "around", "aroundColor", "aroun
 const OTHER = new Set<keyof Scene>(["mix", "over", "tone", "print", "set", "backdrop", "light", "look", "weather", "ratio", "layout", "seed", "around", "aroundMotion", "aroundAt"]);
 let turning = false, floated = scene().hover > 0;
 const waiting: (() => void)[] = []; // for the letters on stage to be the ones the scene asks for
-let wait = 0, stale = false; // stale: the letters on stage are not yet what the scene says
+let wait = 0, broke = false, stale = false; // stale: the letters on stage are not yet what the scene says
 const rebuild = async () => {
   const now = scene();
-  try { await word.rebuild(); } catch (e) {
+  try { await word.rebuild(); broke = false; } catch (e) {
     console.error(e);
+    broke = true;
     waiting.splice(0).forEach((f) => f());
     say("");
     fail("These letters couldn’t be built.", store.undoable ? { label: "Undo", run: () => store.undo() } : { label: "Reload", run: () => location.reload() });
@@ -69,7 +75,7 @@ store.onChange = (keys) => {
 
 /** New letters are on their way: the table is cleared, and the picture comes back once it is whole. `start` sets the work going. */
 let dealing = false, dealt: Promise<void> = Promise.resolve();
-const LEAST = 900; // ms: one glide of the marker, or it would only flicker
+const LEAST = 1400; // ms: the ball gets to the end of the word, and a line can be read
 const making = (start: () => void) => {
   if (dealing) return start(); // the table is clear already: it waits for the newest letters
   dealt = clearing(start);
@@ -78,6 +84,7 @@ const clearing = async (start: () => void) => {
   dealing = true;
   document.body.classList.add("making");
   panel.busy(true);
+  const hush = mutter($("#joke"), scene().text, Math.floor(performance.now()));
   try {
     await new Promise((ok) => setTimeout(ok, 180)); // it is there before the work begins
     const began = performance.now(), built = new Promise<void>((ok) => { waiting.push(ok); });
@@ -85,13 +92,14 @@ const clearing = async (start: () => void) => {
     await built;
     await stage.developed();
     await new Promise((ok) => setTimeout(ok, Math.max(0, LEAST - (performance.now() - began))));
-  } finally { document.body.classList.remove("making"); panel.busy(false); dealing = false; store.onSync(); }
+  } finally { document.body.classList.remove("making"); panel.busy(false, !broke); hush(); dealing = false; store.onSync(); }
 };
-/** Another picture of the same words, in one material or in a mix. Chance picks the hand; the hand itself is saved. */
+/** Another picture, in one material or in a mix. The words stay, once the person has written them. Chance picks the hand; the hand itself is saved. */
 const generate = (mixed: boolean) => {
   if (dealing || working || film.rolling || !word.letters().length) return;
   store.select(null);
-  making(() => void store.set(deal(Math.floor(Math.random() * 1e6), scene(), mixed)));
+  const seed = chance(), { text } = scene(), words = ours(text) ? { text: newWords(seed, text) } : {};
+  making(() => void store.set({ ...deal(seed, scene(), mixed), ...words }));
 };
 
 let clear = false; // without the place around the letters
@@ -108,6 +116,10 @@ const panel = buildPanel($("#panel"), {
   brief: () => void output.copyBrief(),
   undo: () => store.undo(),
   undoable: () => store.undoable,
+  redo: () => store.redo(),
+  redoable: () => store.redoable,
+  compact: () => view.compact,
+  show: (compact) => { if (compact) store.select(null); view.show(compact); },
   strike: () => stage.strike(),
   generate,
   engine: manual ? undefined : new Engine(ENGINE.now, scene, () => store.onSync()),
@@ -128,7 +140,7 @@ store.onSync = () => {
 };
 
 // ── The camera: hands on the picture, and the same things as keys beside it. A tap on a letter selects it ──
-const camera = new Camera($("#stage"), scene, (v) => { stage.framing(); void store.set(v); }, () => stage.tall, (x, y) => store.select(stage.pick(x, y)));
+const camera = new Camera($("#stage"), scene, (v) => { stage.framing(); void store.set(v); }, () => stage.tall, (x, y) => { const i = stage.pick(x, y); store.select(i); if (i !== null) view.show(false); }); // its controls come along
 const hand = (id: string, on: () => void) => { const b = $<HTMLButtonElement>(id); b.onclick = () => { on(); store.onSync(); }; return b; };
 const turnKey = hand("#turn", () => { camera.moving = false; }), moving = hand("#move", () => { camera.moving = true; }), front = hand("#front", () => camera.glide({ ...homeOf(scene()) }));
 hand("#closer", () => camera.step(1.25)); hand("#further", () => camera.step(1 / 1.25));
@@ -199,9 +211,10 @@ mode();
 
 addEventListener("keydown", (e) => {
   // a text box has its own undo
-  if (!(e.metaKey || e.ctrlKey) || e.shiftKey || e.key.toLowerCase() !== "z" || (e.target as HTMLElement).matches?.("textarea")) return;
+  const key = e.key.toLowerCase(), again = key === "y" || (key === "z" && e.shiftKey);
+  if (!(e.metaKey || e.ctrlKey) || !(again || key === "z") || (e.target as HTMLElement).matches?.("textarea")) return;
   e.preventDefault();
-  store.undo();
+  if (again) store.redo(); else store.undo();
 });
 
 // a picture or a film in the making is easily lost

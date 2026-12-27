@@ -9,7 +9,7 @@ import { Still } from "../studio/still";
 import { apart, float } from "../studio/hover";
 import { nextFlash } from "../studio/lightning";
 import { expose, moodOf, Weather } from "../studio/weather";
-import { dissolve } from "../ui/motion";
+import { cover, dissolve, uncover } from "../ui/motion";
 import { $, calm, fail, load, phone } from "./dom";
 import { ENGINE } from "./engine";
 import { Swell } from "./swell";
@@ -32,6 +32,10 @@ export function clearGroup(g: THREE.Object3D) {
   g.clear();
 }
 
+
+type Box = { x: number; y: number; w: number; h: number };
+/** From the middle of the picture to the furthest edge of the window, counted in halves of the picture's height. */
+const reach = (f: Box, W: number, H: number) => ({ half: Math.max(f.x + f.w / 2, W - f.x - f.w / 2) / (f.h / 2), high: Math.max(f.y + f.h / 2, H - f.y - f.h / 2) / (f.h / 2) });
 
 /** The studio: camera, key light, wall and renderer, and everything that frames or photographs the letters. */
 export class Stage {
@@ -162,11 +166,16 @@ export class Stage {
    * Nobody at the screen for a while counts as not moving: the picture rests until somebody is back.
    */
   run() {
-    new ResizeObserver(() => this.resize()).observe(this.view);
+    new ResizeObserver(() => {
+      const { canvas, view } = this;
+      if (this.gliding || (canvas.style.width === `${view.clientWidth}px` && canvas.style.height === `${view.clientHeight}px`)) return;
+      this.resize();
+      if (!this.busy) this.still.step(); // another size empties the canvas: fill it before anybody sees that
+    }).observe(this.view);
     const back = () => { const rested = this.moving && performance.now() - this.fresh > REST; this.fresh = performance.now(); if (rested) this.still.reset(); };
     for (const e of ["pointermove", "pointerdown", "keydown", "wheel"]) addEventListener(e, back, { passive: true });
     this.renderer.setAnimationLoop((now) => {
-      if (this.busy) return;
+      if (this.busy || this.gliding) return;
       const { still } = this;
       const blowing = this.moving && performance.now() - this.fresh < REST, swelling = this.swell.active;
       if (blowing || swelling) {
@@ -301,10 +310,10 @@ export class Stage {
   /** Build the set around the letters, when something about it changed. */
   private dress(light: THREE.Vector2, tone: string) {
     const S = this.scene(), { camera, span, world, home } = this;
-    if (this.busy && this.place) return this.weather.tune(S, this.still.keyHome); // a picture being saved shows the set exactly as it is on screen
+    if ((this.busy || this.gliding) && this.place) return this.weather.tune(S, this.still.keyHome); // a picture being saved shows the set exactly as it is on screen
     const f = this.frameBox, { x: W, y: H } = this.pixels, seen = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), tall = seen * home;
     // the scene goes on beyond the picture, to the edges of the window
-    const half = (tall * Math.max(f.x + f.w / 2, W - f.x - f.w / 2)) / (f.h / 2), high = (tall * Math.max(f.y + f.h / 2, H - f.y - f.h / 2)) / (f.h / 2);
+    const both = this.manual ? { half: 0, high: 0 } : this.spread(), own = reach(f, W, H), half = tall * Math.max(own.half, both.half), high = tall * Math.max(own.high, both.high);
     this.weather.set(S, { half, high, w: tall * camera.aspect, h: tall, away: home, sharp: this.still.focus, dense: phone ? 0.5 : 1, light: this.still.keyHome });
     // sets are built for the camera at its starting place, with enough around that for it to move
     const down = Math.atan((seen * high) / tall) + 0.06, front = home * 1.08 - (0.06 * home - this.feet) / Math.tan(down);
@@ -335,23 +344,75 @@ export class Stage {
   }
 
   resize() {
-    if (this.busy) return;
-    // the scene fills the window. The picture is the part of it that the panel leaves free, in the chosen format
-    const { view, canvas } = this, W = view.clientWidth, H = view.clientHeight, free = this.free();
-    const [a, b] = RATIOS[this.scene().ratio], k = Math.min((free.r - free.l) / a, (free.b - free.t) / b);
-    const box = { w: a * k, h: b * k, x: (free.l + free.r - a * k) / 2, y: (free.t + free.b - b * k) / 2 };
+    if (this.busy || this.gliding) return;
+    this.lay(this.stands());
+  }
+  /** The scene fills the window. The picture is the part of it that the panel leaves free, in the chosen format. */
+  stands(): Box { return this.within(this.free()); }
+  private within(free: { l: number; t: number; r: number; b: number }): Box {
+    const [a, b] = RATIOS[this.scene().ratio], k = Math.max(1, Math.min((free.r - free.l) / a, (free.b - free.t) / b));
+    return { w: a * k, h: b * k, x: (free.l + free.r - a * k) / 2, y: (free.t + free.b - b * k) / 2 };
+  }
+  private laid: Box = { x: 0, y: 0, w: 1, h: 1 };
+  /** Set the window up with the picture at `box`; `more` is drawn beyond its edges, with a `share` of the pixels. */
+  private lay(box: Box, more = { l: 0, t: 0, r: 0, b: 0 }, share = 1) {
+    const { view, canvas } = this, W = view.clientWidth + more.l + more.r, H = view.clientHeight + more.t + more.b;
     this.density = Math.min(devicePixelRatio, 2, Math.sqrt(MOST / (W * H)));
-    const dpr = this.density * this.sharp, px = (v: number) => Math.max(2, Math.round(v * dpr));
+    const dpr = this.density * this.sharp * share, px = (v: number) => Math.max(2, Math.round(v * dpr));
     canvas.style.width = `${W}px`; canvas.style.height = `${H}px`;
+    this.outline(box);
+    this.size(px(W), px(H), 4, { x: (box.x + more.l) * dpr, y: (box.y + more.t) * dpr, w: box.w * dpr, h: box.h * dpr });
+  }
+  private outline(box: Box) {
+    this.laid = box; this.shown = box.h;
     Object.assign($("#crop").style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
-    this.shown = box.h;
-    this.size(px(W), px(H), 4, { x: box.x * dpr, y: box.y * dpr, w: box.w * dpr, h: box.h * dpr });
+    this.view.style.setProperty("--cx", `${box.x + box.w / 2}px`); this.view.style.setProperty("--cy", `${box.y + box.h / 2}px`);
+  }
+
+  /** The panel takes another shape, and the picture is on its way to where that leaves room. */
+  gliding = false;
+  /**
+   * Take the picture along to `to`. Only its place and size change, so nothing is drawn on the way: the finished picture
+   * slides, and under it lies one new drawing, large enough to fill what comes into view at the edges. `land` ends it.
+   */
+  glide(to: Box, timing: KeyframeAnimationOptions) {
+    const from = this.laid, { view, canvas } = this, was = $<HTMLCanvasElement>("#was"), k = from.w / to.w, W = view.clientWidth, H = view.clientHeight;
+    this.gliding = true;
+    cover(canvas, was);
+    // the window as it is now, seen from where the picture is going
+    const l = Math.max(0, from.x / k - to.x), t = Math.max(0, from.y / k - to.y), r = Math.max(0, to.x + (W - from.x) / k - W), b = Math.max(0, to.y + (H - from.y) / k - H);
+    this.lay(to, { l, t, r, b }, 0.4); // seen at the edges only, for half a second
+    this.still.step();
+    const put = (own: Box, at: Box) => `translate(${at.x - (own.x * at.w) / own.w}px, ${at.y - (own.y * at.w) / own.w}px) scale(${at.w / own.w})`;
+    const mine = { ...to, x: to.x + l, y: to.y + t };
+    canvas.animate([{ transform: put(mine, from) }, { transform: put(mine, to) }], timing);
+    was.animate([{ transform: put(from, from), opacity: 1 }, { transform: put(from, to), opacity: 1 }], timing);
+  }
+  /** It has arrived: draw it here, and let the old one go once this one is as good. */
+  land() {
+    const was = $<HTMLCanvasElement>("#was"), slid = was.getAnimations();
+    this.gliding = false;
+    this.last = 0;
+    this.canvas.getAnimations().forEach((a) => a.cancel());
+    this.resize();
+    if (!this.busy) this.still.step();
+    void this.developed(this.moving ? 3 : 14).then(() => { if (slid.length && slid.every((a) => a.playState !== "idle")) uncover(was); });
+  }
+  /** How far the place has to go on around the picture, with the small panel and with the large one: the same place serves both, and never changes on the way. */
+  private spread() {
+    const W = this.view.clientWidth, tall = innerHeight, sheet = W <= 760;
+    const small = reach(this.within({ l: 0, t: 0, r: W, b: tall - (sheet ? 170 : 136) }), W, tall);
+    const high = sheet ? 0.48 * tall : tall, large = reach(this.within({ l: 0, t: 0, r: sheet ? W : W - 392, b: high - (high > 300 ? 84 : 0) }), W, sheet ? high + 24 : tall);
+    return { half: Math.max(small.half, large.half), high: Math.max(small.high, large.high) };
   }
   /** What the panel leaves free of the window. */
   private free() {
-    const v = this.view.getBoundingClientRect(), p = $("#panel").getBoundingClientRect(), beside = p.left > v.left + v.width * 0.4;
+    const v = this.view.getBoundingClientRect(), p = $("#panel").getBoundingClientRect();
+    if (document.body.classList.contains("compact")) return { l: 0, t: 0, r: v.width, b: Math.max(40, p.top - v.top - 12) }; // nothing but the panel is in the way
+    const beside = p.left > v.left + v.width * 0.4;
     // the camera's own controls stand below and beside the picture, never on it
-    return { l: 0, t: 0, r: beside ? p.left - v.left : v.width, b: (beside || p.top <= v.top ? v.height : Math.min(v.height, p.top - v.top)) - (v.height > 300 ? 84 : 0) };
+    const b = (beside || p.top <= v.top ? v.height : Math.min(v.height, p.top - v.top)) - (v.height > 300 ? 84 : 0);
+    return { l: 0, t: !beside && b > 160 && b < 300 ? 48 : 0, r: beside ? p.left - v.left : v.width, b }; // on a small phone the letters would reach under the engine switch
   }
   /** While the camera is in hand: the edges of the picture, and its thirds to compose by. */
   framing() { const c = $("#crop"); c.classList.remove("show"); c.classList.add("hold"); clearTimeout(this.held); this.held = window.setTimeout(() => c.classList.remove("hold"), 700); }
