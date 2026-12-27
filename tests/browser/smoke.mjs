@@ -12,6 +12,7 @@ const browser = await chromium.launch({
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
 });
 const LIGHT = { text: "l", mix: ["bubble"], floating: 0, blur: 0, wind: 0 }; // quick to draw without a graphics card
+const SAME = "Math.random = () => 0.65"; // Generate deals the same hands every time, all quick to draw, or some runs take minutes longer than others
 const scene = (o) => `#${Buffer.from(JSON.stringify({ ...LIGHT, ...o })).toString("base64url")}`;
 
 const opener = (mine) => async (hash, { compact, before = "", ...options } = {}, query = "") => {
@@ -77,8 +78,7 @@ const tests = {
     }
   },
   async "has its own words until somebody writes some"(open) {
-    // chance deals the same light hand every time, or some runs draw far more than others
-    const start = `Math.random = () => 0.65; localStorage.getItem("vibetype-scene") ?? localStorage.setItem("vibetype-scene", ${JSON.stringify(scene({ text: "Hug\nme" }).slice(1))})`;
+    const start = `${SAME}; localStorage.getItem("vibetype-scene") ?? localStorage.setItem("vibetype-scene", ${JSON.stringify(scene({ text: "Hug\nme" }).slice(1))})`;
     const { page, trouble } = await open("", { compact: true, before: start }), words = () => page.inputValue("textarea");
     const first = await words();
     assert.match(first, /\S+\n\S+/);
@@ -302,7 +302,7 @@ const tests = {
     assert.deepEqual(trouble, []);
   },
   async "deals new letters behind a clear table, and undo brings the old ones back"(open) {
-    const { page, trouble } = await open(scene({ text: "l" }));
+    const { page, trouble } = await open(scene({ text: "l" }), { before: SAME });
     const saved = () => page.evaluate(() => localStorage.getItem("vibetype-scene")), is = (on) => page.waitForFunction((v) => document.body.classList.contains("making") === v, on);
     await press(page, "Generate"); await is(true);
     // the key says so itself, and a second press while it works does nothing
