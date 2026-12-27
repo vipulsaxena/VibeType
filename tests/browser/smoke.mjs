@@ -14,7 +14,7 @@ const browser = await chromium.launch({
 const LIGHT = { text: "l", mix: ["bubble"], floating: 0, blur: 0, wind: 0 }; // quick to draw without a graphics card
 const scene = (o) => `#${Buffer.from(JSON.stringify({ ...LIGHT, ...o })).toString("base64url")}`;
 
-const opener = (mine) => async (hash, { compact, ...options } = {}, query = "") => {
+const opener = (mine) => async (hash, { compact, before = "", ...options } = {}, query = "") => {
   const context = await browser.newContext({ viewport: { width: 400, height: 300 }, ...options }), page = await context.newPage(), trouble = [];
   mine.push(context);
   page.setDefaultTimeout(process.env.CI ? 120000 : 60000); // GitHub’s machines are slower
@@ -22,6 +22,7 @@ const opener = (mine) => async (hash, { compact, ...options } = {}, query = "") 
   page.on("pageerror", (e) => trouble.push(e.message));
   page.on("console", (m) => m.type() === "error" && trouble.push(m.text()));
   page.on("request", (r) => !r.url().startsWith(url) && !/^(blob|data):/.test(r.url()) && trouble.push(`outside request: ${r.url()}`));
+  await page.addInitScript(before);
   // the studio opens small; most tests need every control
   if (!compact) await page.addInitScript(() => sessionStorage.setItem("vibetype-view", "full"));
   await page.addInitScript(() => {
@@ -72,10 +73,13 @@ const tests = {
       const back = await seen();
       assert.deepEqual(back.crop, small.crop); assert.deepEqual(back.panel, small.panel);
       assert.deepEqual(trouble, []);
+      await page.close(); // or it goes on sharpening its picture, and the next one waits for the one graphics card
     }
   },
   async "has its own words until somebody writes some"(open) {
-    const { page, trouble } = await open("", { compact: true }), words = () => page.inputValue("textarea");
+    // chance deals the same light hand every time, or some runs draw far more than others
+    const start = `Math.random = () => 0.65; localStorage.getItem("vibetype-scene") ?? localStorage.setItem("vibetype-scene", ${JSON.stringify(scene({ text: "Hug\nme" }).slice(1))})`;
+    const { page, trouble } = await open("", { compact: true, before: start }), words = () => page.inputValue("textarea");
     const first = await words();
     assert.match(first, /\S+\n\S+/);
     const generate = async () => {
@@ -86,7 +90,7 @@ const tests = {
     await generate();
     assert.notEqual(await words(), first);
     await page.fill("textarea", "mine");
-    await page.waitForTimeout(700); // the table is cleared once the hand has come to rest
+    await page.waitForSelector("body.making"); // the table is cleared once the hand has come to rest
     await page.waitForFunction(() => !document.body.classList.contains("making"));
     await page.evaluate(() => document.activeElement.blur());
     await generate();
