@@ -49,7 +49,7 @@ Exact versions are in `package.json`.
 
 Static files on Cloudflare Workers, configured in `wrangler.jsonc`, with response headers in `public/_headers`.
 
-- **From GitHub:** connect the repository to a Worker named `vibetype`. Build command `npm run build`, deploy command `npx wrangler deploy`.
+- **From GitHub:** `main` is the live version. Work happens on branches and goes live when it is merged into `main`. The Worker is named `vibetype`, with production branch `main`, build command `npm run build` and deploy command `npx wrangler deploy`.
 - **From your computer:** `npm run deploy`. It asks you to sign in the first time.
 
 The share-image address in `index.html` is absolute. Change it if the site moves to another domain.
