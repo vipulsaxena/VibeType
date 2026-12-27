@@ -4,7 +4,7 @@ name: Unity
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, claude/bold-goldberg-ipgw13] # other branches only build, they never publish
     paths: [unity/**, src/**, .github/workflows/unity.yml]
 permissions:
   contents: read
@@ -63,7 +63,7 @@ jobs:
           path: site
   publish:
     needs: build
-    if: needs.build.outputs.ready
+    if: needs.build.outputs.ready && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
