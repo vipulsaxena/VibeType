@@ -1,3 +1,5 @@
+<img src="brand/icon.png" width="128" height="128" alt="The Vibe.type icon: “3D” in white fur inside a glowing glass tile" />
+
 # Vibe.type
 
 An experimental 3D type studio in the browser. Type anything, build it out of real-looking materials, put it in a place made for it, light it, photograph or film it, save a picture or a video ready for editorial or digital use.

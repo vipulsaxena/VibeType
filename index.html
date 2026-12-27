@@ -24,6 +24,7 @@
     <style>
       /* stands here and not in the stylesheet, so it is there before anything else has arrived */
       #loading { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; background: #e6e6e4; color: #111110; font: 650 28px/1 "Instrument Sans", "Helvetica Neue", Arial, sans-serif; letter-spacing: -0.03em; transition: opacity 280ms, visibility 280ms; }
+      #loading img { width: 96px; height: 96px; margin-bottom: 20px; border-radius: 22.8%; }
       /* the one sign of work: a marker gliding along a line. Only a transform moves, so it never stutters */
       .glide { position: relative; display: block; width: 120px; height: 3px; margin-top: 20px; overflow: hidden; background: linear-gradient(currentColor, currentColor) 0 50% / 100% 1px no-repeat; opacity: 0.99; }
       .glide::after { content: ""; position: absolute; left: 0; top: 0; width: 24px; height: 3px; background: #ff5c1a; animation: glide 900ms ease-in-out infinite alternate; }
@@ -37,7 +38,7 @@
     </style>
   </head>
   <body>
-    <div id="loading" role="progressbar" aria-label="Loading Vibe.type" aria-valuemin="0" aria-valuemax="100">Vibe.type<i class="glide"></i><p>This is taking long. Check the connection, then reload.</p></div>
+    <div id="loading" role="progressbar" aria-label="Loading Vibe.type" aria-valuemin="0" aria-valuemax="100"><img src="/icon-180.png" width="96" height="96" alt="" fetchpriority="high" />Vibe.type<i class="glide"></i><p>This is taking long. Check the connection, then reload.</p></div>
     <main id="view">
       <canvas id="stage" role="img" tabindex="0" aria-label="3D text preview. Drag to turn the camera, with two fingers or Shift to move it, pinch or scroll to zoom. Arrow keys, plus and minus do the same. Tap a letter to edit it."></canvas>
       <canvas id="was" aria-hidden="true" width="1" height="1"></canvas>
