@@ -62,5 +62,5 @@ An element around the word gets an `ElementId`, its shapes in `studio/elements.t
 - A new material that is not a standard or physical one has to handle weather itself; `userData.holds` says how much snow stays on it.
 
 ## Testing
-`npm run check` runs everything: types, lint, unit tests (`tests/unit`), and a real browser using the built site (`tests/browser/smoke.mjs`). CI runs the same.
+`npm run check` runs everything: types, lint, unit tests (`tests/unit`), and a real browser using the built site (`tests/browser/smoke.mjs`). CI runs the same, the browser part split over four machines (`npm run test:browser -- 2/4`; part of a test’s name runs just that one).
 `/?manual` stops the draw loop and exposes `vibe.set(patch)`, `vibe.picture(w, h, samples, transparent)`, `vibe.draw(samples)` for the live view, `vibe.word` and `vibe.stage`. `/unity/page/index.html?manual` is the same with Unity.
