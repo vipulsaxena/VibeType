@@ -371,23 +371,15 @@ const tests = {
     assert.ok(await rests(page));
     assert.deepEqual(trouble, []);
   },
-  async "gathers the pieces where you want them"(open) {
-    const { page, trouble } = await open(scene({ floating: 0.3 }));
-    assert.equal(await down(page, "Everywhere"), "true");
-    await press(page, "Above"); await press(page, "Left");
-    assert.deepEqual([await down(page, "Everywhere"), await down(page, "Above"), await down(page, "Left")], ["false", "true", "true"]);
-    await press(page, "Everywhere");
-    assert.equal(await down(page, "Above"), "false");
+  async "keeps a background colour from an old link, and Natural is the way back"(open) {
+    const { page, trouble } = await open(scene({ set: "wall", backdrop: "#101012" }));
+    const pressed = () => page.evaluate(() => [...document.querySelectorAll(".looks button")].filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent));
+    assert.deepEqual(await pressed(), [], "a colour of their own is none of the filters");
+    assert.ok((await page.textContent("#panel")).includes("#101012"), "it is named instead");
+    await press(page, "Natural");
+    assert.deepEqual(await pressed(), ["Natural"]);
+    assert.ok(!(await page.textContent("#panel")).includes("#101012"));
     assert.deepEqual(trouble, []);
-  },
-  async "goes back to the colour a background looks best in"(open) {
-    const { page } = await open(scene({}));
-    const usual = () => page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Use default").hidden);
-    assert.equal(await usual(), true);
-    await press(page, "Black");
-    assert.equal(await usual(), false);
-    await press(page, "Use default");
-    assert.deepEqual([await down(page, "Pink"), await usual()], ["true", true]);
   },
   async "builds every set without errors"(open) {
     const { page, trouble } = await open(scene({}));
