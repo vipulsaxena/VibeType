@@ -5,6 +5,7 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { EYE } from "../materials/detail";
 import { FX_LAYER } from "../materials/fur";
 import { Develop } from "./develop";
 import { blend, lens, thinShadow } from "./instant";
@@ -165,7 +166,10 @@ export class Still {
     key.shadow.autoUpdate = !(this.thrifty && this.live > 0);
     if (!key.shadow.autoUpdate && (i % 2 || i < 4)) key.shadow.needsUpdate = true;
     const seen = this.composer.readBuffer; // where the scene is drawn, with its depth
+    EYE.live = this.thrifty && this.live > 0 && renderer instanceof THREE.WebGLRenderer; // Unity never says when a thing has been drawn
+    EYE.main = seen; EYE.tall = this.h; EYE.frame++;
     this.composer.render();
+    EYE.live = false;
     camera.position.copy(home); SLIDE.value.set(0, 0, 1);
     if (dome) key.color.copy(this.keyColor);
 

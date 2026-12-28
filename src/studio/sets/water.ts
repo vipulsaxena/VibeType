@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
+import { EYE } from "../../materials/detail";
 import { FX_LAYER } from "../../materials/fur";
 import { AIR, WIND_GLSL } from "../../materials/wind";
 import type { Set, Shot } from ".";
@@ -47,26 +48,36 @@ void main() {
 }`,
 };
 
-/** Still water up to the horizon. It mirrors the letters, and ripples as soon as there is wind. */
-export function water(shot: Shot): Set {
-  const { S, floor, far } = shot;
-  const { haze, deep, lit } = palette(S.backdrop);
-  const mirror = new Reflector(new THREE.PlaneGeometry(far * 2, far * 2), { shader: SHADER, textureWidth: 64, textureHeight: 64, multisample: 4, clipBias: 0.001 });
-  Object.assign((mirror.material as THREE.ShaderMaterial).uniforms, AIR, { uHaze: { value: haze }, uDeep: { value: deep }, uLit: { value: lit } });
+/** One mirror for good: the renderer keeps a picture for every camera that ever looked through glass, and each mirror has a camera. */
+let mirror: Reflector | null = null;
+function mirrored() {
+  if (mirror) return mirror;
+  mirror = new Reflector(new THREE.PlaneGeometry(1, 1), { shader: SHADER, textureWidth: 64, textureHeight: 64, multisample: 4, clipBias: 0.001 });
   mirror.rotation.x = -Math.PI / 2;
-  mirror.position.y = floor + 0.02;
   mirror.layers.set(FX_LAYER);
   (mirror as unknown as { camera: THREE.Camera }).camera.layers.enable(FX_LAYER);
   // the mirrored camera sees left and right swapped, so the sideways shift that makes lens blur has to be swapped too
   const reflect = mirror.onBeforeRender;
+  let drawn = -1;
   mirror.onBeforeRender = (...a) => {
+    if (drawn === EYE.frame) return; // it is seen twice in a frame when something is clear, and shows the same both times
+    drawn = EYE.frame;
     const e = a[2].projectionMatrix.elements;
     e[8] = -e[8];
     reflect.apply(mirror, a);
     e[8] = -e[8];
   };
+  return mirror;
+}
+
+/** Still water up to the horizon. It mirrors the letters, and ripples as soon as there is wind. */
+export function water(shot: Shot): Set {
+  const { S, floor, far } = shot, { haze, deep, lit } = palette(S.backdrop), pool = mirrored(), picture = pool.getRenderTarget();
+  Object.assign((pool.material as THREE.ShaderMaterial).uniforms, AIR, { uHaze: { value: haze }, uDeep: { value: deep }, uLit: { value: lit } });
+  pool.geometry = new THREE.PlaneGeometry(far * 2, far * 2);
+  pool.position.y = floor + 0.02;
   const g = new THREE.Group();
-  g.add(sky(shot, 0), mirror);
-  g.userData.free = () => mirror.dispose();
-  return { object: g, resize: (w, h) => mirror.getRenderTarget().setSize(Math.min(2048, Math.round(w * 0.75)), Math.min(2048, Math.round(h * 0.75))) };
+  g.add(sky(shot, 0), pool);
+  g.userData.free = () => picture.setSize(1, 1); // on dry land it takes no room
+  return { object: g, resize: (w, h) => picture.setSize(Math.min(2048, Math.round(w * 0.75)), Math.min(2048, Math.round(h * 0.75))) };
 }

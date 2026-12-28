@@ -12,6 +12,7 @@ import { expose, moodOf, Weather } from "../studio/weather";
 import { cover, dissolve, uncover } from "../ui/motion";
 import { $, calm, fail, load, phone } from "./dom";
 import { ENGINE } from "./engine";
+import { Pace } from "./pace";
 import { Swell } from "./swell";
 
 const LIVE_SAMPLES = phone ? 40 : 64;
@@ -98,8 +99,7 @@ export class Stage {
   private playing = !calm();
   private fresh = performance.now(); // when somebody last did something
   private last = 0;
-  private pace = 16; // ms a frame takes, evened out
-  private settled = 0; // frames since the letters or the size changed: the first ones are slow for reasons of their own
+  private pace = new Pace();
   private sharp = 1; // share of the full resolution while moving
   onPlay: () => void = () => {};
   onFrame: () => void = () => {};
@@ -120,7 +120,7 @@ export class Stage {
   /** Go from moving to still: back to full resolution, and start sharpening this instant. */
   private settle() {
     this.still.live = 0; this.last = 0;
-    if (this.sharp < 1) { this.sharp = 1; this.resize(); }
+    if (this.sharp < 1) { this.sharp = this.pace.share = 1; this.resize(); }
     this.still.reset();
   }
 
@@ -197,13 +197,8 @@ export class Stage {
   }
   /** Too slow for this device: draw fewer pixels while moving, and more again as soon as it can. The still picture is always drawn in full. */
   private keepUp(dt: number) {
-    if (++this.settled < 20 || dt > 250) { this.pace = 30; return; }
-    this.pace += (dt - this.pace) * 0.08;
-    if (this.settled < 60) return;
-    const least = Math.min(0.8, LEAST / this.density);
-    const to = this.pace > 40 ? Math.max(least, this.sharp * 0.8) : this.pace < 24 ? Math.min(1, this.sharp * 1.25) : this.sharp;
-    if (to === this.sharp) return;
-    this.sharp = to; this.settled = 0;
+    if (!this.pace.step(dt, Math.min(0.8, LEAST / this.density))) return;
+    this.sharp = this.pace.share;
     this.resize();
   }
   /** Resolves once the picture is good enough to be shown: sharp when still, a few frames in when it moves. */
@@ -230,7 +225,7 @@ export class Stage {
     this.feet = (box.min.y - box.max.y) / 2;
     this.radius = span.length() / 2 + 0.3;
     this.version++;
-    this.settled = 0;
+    this.pace.fresh();
     this.airId = "";
     this.surround();
   }

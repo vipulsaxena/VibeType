@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Font } from "three/examples/jsm/loaders/FontLoader.js";
 import { centreLines } from "./chain";
+import { coarser, lean } from "./detail";
 import { furLetter } from "./fur";
 import { roomFor } from "../type/inflate";
 import { rng } from "../scene/random";
@@ -8,9 +9,9 @@ import { rng } from "../scene/random";
 /** Letters built out of things: sprinkles packed over the form, or yarn wound around every stroke. */
 const ASSORTED = ["#ff5c8a", "#ffd23d", "#4cc3e8", "#ffffff", "#7ed06a", "#ff8a3c"];
 
-let sprinkle: THREE.BufferGeometry | null = null;
+let sprinkle: THREE.BufferGeometry | null = null, plainer: THREE.BufferAttribute, plainest: THREE.BufferAttribute;
 export function sprinkleGeometry() {
-  if (!sprinkle) { sprinkle = new THREE.CapsuleGeometry(0.0085, 0.034, 6, 12).rotateZ(Math.PI / 2); sprinkle.userData.cached = true; }
+  if (!sprinkle) { sprinkle = new THREE.CapsuleGeometry(0.0085, 0.034, 6, 16).rotateZ(Math.PI / 2); const at = (row: number, k: number) => k * 26 + row; plainer = coarser([0, 6, 12, 13, 19, 25], 2, 16, at); plainest = coarser([0, 8, 17, 25], 4, 16, at); sprinkle.userData.cached = true; }
   return sprinkle;
 }
 export const sprinkleMaterial = () => new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.2 });
@@ -79,6 +80,9 @@ export function packedLetter(geo: THREE.BufferGeometry, color: string, seed: num
   const mesh = new THREE.InstancedMesh(sprinkleGeometry(), sprinkleMaterial(), mats.length);
   mats.forEach((m, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, pal[Math.floor(rng(seed, i, 9) * pal.length)]); });
   mesh.castShadow = mesh.receiveShadow = core.castShadow = core.receiveShadow = true;
+  // a letter holds thousands of them, a few pixels wide each
+  const whole = mesh.geometry.index;
+  lean(mesh, (em) => { mesh.geometry.index = em * big > 330 ? plainer : plainest; }, () => { mesh.geometry.index = whole; });
   const group = new THREE.Group();
   group.add(core, mesh);
   // pieces landed in random order, so leaving out the last ones thins them evenly. A new size is shown at once and packed anew after
@@ -122,7 +126,7 @@ export function yarn(points: THREE.Vector3[], out: THREE.Vector3[], width: numbe
   return g;
 }
 
-export function yarnLetter(char: string, font: Font, color: string, seed: number, [thick, wound]: [number, number] = [1, 1]): THREE.Group {
+export function yarnLetter(char: string, font: Font, color: string, seed: number, [thick, wound]: [number, number] = [1, 1], slight = false): THREE.Group {
   const { paths, dots } = centreLines(char, font, 0.02, 0.028);
   const group = new THREE.Group();
   const mat = new THREE.MeshPhysicalMaterial({
@@ -134,10 +138,11 @@ export function yarnLetter(char: string, font: Font, color: string, seed: number
     m.castShadow = m.receiveShadow = true;
     group.add(m);
     // stray fibres: a very short, fine pile over the strand (the pile's own dark skin is not needed)
-    const fuzz = furLetter(g, { shells: 5, length: 0.0095, density: 230, clump: 0.1, comb: 0.9, colorA: color, colorB: color }).children[1];
+    const fuzz = furLetter(g, { shells: slight ? 3 : 5, length: 0.0095, density: 230, clump: 0.1, comb: 0.9, colorA: color, colorB: color }).children[1];
+    lean(fuzz as THREE.Mesh, (em) => { if (!em) (fuzz as THREE.InstancedMesh).count = 1; }, () => { (fuzz as THREE.InstancedMesh).count = slight ? 3 : 5; });
     group.add(fuzz);
   };
-  const W = 0.0165 * thick, room = roomFor(char, font)!, step = 40;
+  const W = 0.0165 * thick, room = roomFor(char, font)!, step = slight ? 30 : 40, ring = slight ? 12 : 16;
   // wound no thicker than the stroke it follows, or counters close up
   const girth = (p: THREE.Vector3) => Math.max(0.03, Math.min(0.088, room.half(p.x, p.y) - 0.022));
   const wind = (at: (u: number) => [THREE.Vector3, THREE.Vector3], len: number, closed: boolean, layer: number) => {
@@ -152,7 +157,7 @@ export function yarnLetter(char: string, font: Font, color: string, seed: number
       pts.push(c.clone().addScaledVector(o, ((R + layer * W * 1.25) * wob) * end));
       outs.push(o);
     }
-    add(yarn(pts, outs, W));
+    add(yarn(pts, outs, W, ring));
   };
   for (const { pts, closed } of paths) {
     const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(p.x, p.y, 0)), closed);
@@ -162,14 +167,14 @@ export function yarnLetter(char: string, font: Font, color: string, seed: number
   }
   // the dot on an i is a little ball of yarn
   for (const d of dots) for (const layer of [0, 1]) {
-    const pts: THREE.Vector3[] = [], outs: THREE.Vector3[] = [], n = 900, turns = Math.max(3, Math.round(((layer ? 5 : 8) * wound) / thick));
+    const pts: THREE.Vector3[] = [], outs: THREE.Vector3[] = [], n = slight ? 600 : 900, turns = Math.max(3, Math.round(((layer ? 5 : 8) * wound) / thick));
     for (let i = 0; i <= n; i++) {
       const u = i / n, lat = Math.acos(1 - 2 * u), f = u * turns * Math.PI * 2;
       const o = new THREE.Vector3(Math.sin(lat) * Math.cos(f), Math.cos(lat), Math.sin(lat) * Math.sin(f)).applyAxisAngle(new THREE.Vector3(0, 0, 1), layer * 1.3 + 0.5);
       outs.push(o);
       pts.push(new THREE.Vector3(d.x, d.y, 0).addScaledVector(o, 0.085 + layer * W));
     }
-    add(yarn(pts, outs, W));
+    add(yarn(pts, outs, W, ring));
   }
   return group;
 }

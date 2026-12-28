@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { FontLoader, type Font } from "three/examples/jsm/loaders/FontLoader.js";
 import fredoka from "../fonts/fredoka-600.typeface.json";
-import { BODY, buildLetter, glyphWidth } from "../materials/letters";
+import { BODY, buildLetter, clearShelf, glyphWidth } from "../materials/letters";
 import { anyColor, COLORS, inflates, isFoil, isTuft, traitsOf, type StyleId } from "../materials/styles";
 import { isSurface } from "../materials/surface";
 import { expose } from "../studio/weather";
@@ -21,6 +21,7 @@ const packed = (s: StyleId) => s === "sprinkles" || s === "yarn";
 type Foil = { geo: THREE.BufferGeometry; x: number; y: number; scale: number };
 type Placed = { obj: THREE.Object3D; row: number; w: number; gap: number };
 const GROW = 0.05;
+const KEEP = phone ? 10 : 24; // shapes kept beyond those on stage
 const ANOTHER = () => $<HTMLInputElement>("#font").click();
 /** What one letter is made of. */
 export type Letter = { char: string; style: StyleId; color: string };
@@ -138,11 +139,13 @@ export class Word {
     return true;
   }
 
-  /** Drop simulated shapes nothing on stage uses any more. */
+  /** Let go of shapes nothing on stage uses any more, but for the latest: undo is quick, and generating for an hour costs no more than once. */
   private tidy() {
     const used = new Set<THREE.BufferGeometry>();
-    this.stage.word.traverse((o) => { if ((o as THREE.Mesh).isMesh) used.add((o as THREE.Mesh).geometry); });
-    if (this.singles.size > 60) for (const [k, f] of this.singles) if (!used.has(f.geo)) { f.geo.dispose(); this.singles.delete(k); }
+    this.stage.word.traverse((o) => { for (const g of [(o as THREE.Mesh).geometry, o.userData.whole as THREE.BufferGeometry | undefined]) if (g) used.add(g); });
+    let over = this.singles.size - KEEP;
+    for (const [k, f] of this.singles) if (over <= 0) break; else if (!used.has(f.geo)) { f.geo.dispose(); this.singles.delete(k); over--; }
+    clearShelf(used, KEEP);
   }
 
   /** How much taller to draw the letters, so a short word still fills a tall picture. Steps keep typing from rebuilding everything. */
@@ -197,7 +200,7 @@ export class Word {
           say(`Building ${i + 1} of ${total}`); load(0.6 + (0.3 * (i + 1)) / total);
           if (!this.manual) await new Promise((ok) => setTimeout(ok)); // keep typing smooth
           if (mine !== this.job) { for (const [k, o] of fresh) if (!this.kept.has(k)) clearGroup(o); return; }
-          obj = buildLetter(c, this.font, style, { ...S, res: 144, seam: S.folds, hairs, color, seed: S.seed + i }, foil?.geo);
+          obj = buildLetter(c, this.font, style, { ...S, res: 144, seam: S.folds, hairs, color, seed: S.seed + i, slight: phone }, foil?.geo);
           obj.userData.char = c;
           obj.userData.rise = this.middle(c); // back onto a shared baseline
           obj.userData.width = glyphWidth(obj, style === "fur" ? this.hair() * 0.9 : 0);

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { lean } from "./detail";
 import { FX_LAYER } from "./fur";
 import type { Room } from "../type/inflate";
 import { rng } from "../scene/random";
@@ -56,7 +57,7 @@ varying vec2 vRnd;
 varying vec3 vT, vRoot;
 `;
 
-let blade: THREE.BufferGeometry | null = null;
+let blade: THREE.BufferGeometry | null = null, few: THREE.BufferAttribute, fewest: THREE.BufferAttribute;
 function ribbon() {
   if (blade) return blade;
   const rows = 6, pos: number[] = [], idx: number[] = [];
@@ -64,6 +65,9 @@ function ribbon() {
   pos.push(0, 1, 0);
   for (let i = 0; i < rows - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   idx.push(rows * 2 - 2, rows * 2 - 1, rows * 2);
+  // the same hair with fewer bends: four for a long one, two for a short one or a shadow
+  const join = (at: number[]) => { const list: number[] = []; at.forEach((b, i) => { if (i) { const a = at[i - 1] * 2; list.push(a, a + 1, b * 2); if (b < rows) list.push(a + 1, b * 2 + 1, b * 2); } }); return new THREE.BufferAttribute(new Uint16Array(list), 1); };
+  few = join([0, 2, 4, rows]); fewest = join([0, 3, rows]);
   blade = new THREE.BufferGeometry();
   blade.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   blade.setIndex(idx);
@@ -97,6 +101,7 @@ export function scatter(geo: THREE.BufferGeometry, count: number, seed: number) 
   return { pos, nor, area };
 }
 
+const PASSING = 0.42; // share of the hairs in a shadow, a mirror, or behind glass while things move
 export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions, room: Room | null = null): THREE.Group {
   const { count, length, seed } = opt;
   const { pos, nor, area } = scatter(geo, count, seed);
@@ -218,6 +223,14 @@ export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions, room
   depth.customProgramCacheKey = () => "vibe-strand-depth";
   hair.customDepthMaterial = depth;
 
+  let shown = count;
+  lean(hair, (em) => {
+    g.index = em * length > 20 ? few : fewest;
+    if (em) return;
+    // seen in passing: fewer hairs, each as much wider
+    g.instanceCount = Math.ceil(shown * PASSING); uniforms.uWidth.value = opt.width / Math.sqrt(PASSING);
+  }, () => { g.index = ribbon().index; g.instanceCount = shown; uniforms.uWidth.value = opt.width; });
+
   const skin = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: uniforms.uRoot.value.clone().multiplyScalar(0.8), roughness: 1 }));
   skin.castShadow = skin.receiveShadow = true;
   skin.layers.set(FX_LAYER);
@@ -226,7 +239,7 @@ export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions, room
   /** `grown`: how much longer than it was built. `share`: part of the hairs that are drawn. A thin coat lets light down to the skin. */
   group.userData.tune = (grown: number, share: number) => {
     uniforms.uGrow.value = grown;
-    g.instanceCount = Math.max(1, Math.round(count * Math.min(1, share)));
+    g.instanceCount = shown = Math.max(1, Math.round(count * Math.min(1, share)));
     skin.material.color.copy(dark).lerp(bare, Math.max(0, 1 - share * 2));
   };
   return group;

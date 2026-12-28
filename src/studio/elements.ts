@@ -96,13 +96,13 @@ function feather() {
 function ball() {
   const parts: THREE.BufferGeometry[] = [new THREE.SphereGeometry(0.041, 20, 14)];
   for (let layer = 0; layer < 3; layer++) {
-    const pts: THREE.Vector3[] = [], outs: THREE.Vector3[] = [], n = 420, turns = [9, 6, 4][layer], tip = new THREE.Vector3(layer === 1 ? 1 : 0.2, 0, layer === 2 ? 1 : 0.3).normalize();
+    const pts: THREE.Vector3[] = [], outs: THREE.Vector3[] = [], n = 240, turns = [9, 6, 4][layer], tip = new THREE.Vector3(layer === 1 ? 1 : 0.2, 0, layer === 2 ? 1 : 0.3).normalize();
     for (let i = 0; i <= n; i++) {
       const u = i / n, lat = Math.acos(1 - 2 * (0.06 + u * 0.88)), f = u * turns * Math.PI * 2;
       const o = new THREE.Vector3(Math.sin(lat) * Math.cos(f), Math.cos(lat), Math.sin(lat) * Math.sin(f)).applyAxisAngle(tip, layer * 1.15 + 0.4);
       outs.push(o); pts.push(o.clone().multiplyScalar(0.041 + layer * 0.0035));
     }
-    parts.push(yarn(pts, outs, 0.0052, 9));
+    parts.push(yarn(pts, outs, 0.0052, 8));
   }
   return mergeGeometries(parts.map(plain));
 }

@@ -10,45 +10,34 @@ import { isTuft, makeMaterial, TRAITS, traitsOf, type StyleId, type Traits, type
 
 export type LetterOptions = InflateOptions & {
   hairs: number; color: string; seed: number;
-  furLength: number; furDensity: number; furClump: number; furComb: number; traits: Traits;
+  furLength: number; furDensity: number; furClump: number; furComb: number; traits: Traits; /** for a small screen */ slight?: boolean;
 };
 /** How full the body is under a material that is not itself full of air. */
 export const BODY = 1.1;
 
-/** Shared geometry cache: inflating is expensive, restyling should be instant. */
-const caches = new WeakMap<Font, Map<string, THREE.BufferGeometry>>(); // per font: the same letter has another shape in the next one
-
-function bubble(char: string, font: Font, puff: number) {
-  let cache = caches.get(font);
-  if (!cache) caches.set(font, (cache = new Map()));
-  const key = `${char}|bubble|${puff}`;
-  let geo = cache.get(key) ?? null;
-  if (!geo && (geo = bubbleGeometry(char, font, puff))) { geo.userData.cached = true; cache.set(key, geo); }
+/** Shapes are shared between letters, and kept for a while: inflating is slow, another material should be instant. */
+const shelf = new Map<string, THREE.BufferGeometry>(), fonts = new WeakMap<Font, number>(); // the one used last is at the end
+let known = 0;
+function shared(font: Font, id: string, make: () => THREE.BufferGeometry | null) {
+  if (!fonts.has(font)) fonts.set(font, known++); // the same letter has another shape in the next one
+  const key = `${fonts.get(font)}|${id}`, geo = shelf.get(key) ?? make();
+  if (!geo) return null;
+  geo.userData.cached = true; // not freed with the letter, but by `clearShelf`
+  shelf.delete(key); shelf.set(key, geo);
   return geo;
 }
-
-function solidGeometry(char: string, font: Font, opt: InflateOptions) {
-  const key = `${char}|${opt.puff}|${opt.res}|${opt.seam}|${opt.inset ?? 0}`;
-  let cache = caches.get(font);
-  if (!cache) caches.set(font, (cache = new Map()));
-  let geo = cache.get(key);
-  if (!geo) {
-    const made = inflatedGeometry(char, font, opt);
-    if (!made) return null;
-    geo = made;
-    geo.userData.cached = true; // shared: never disposed on rebuild
-    cache.set(key, geo);
-  }
-  return geo;
+/** Free the shapes nobody has used for longest, all but `keep`. Every hand asks for sizes of its own, so they would pile up. */
+export function clearShelf(used: Set<THREE.BufferGeometry>, keep: number) {
+  const idle = [...shelf].filter(([, geo]) => !used.has(geo));
+  for (const [key, geo] of idle.slice(0, Math.max(0, idle.length - keep))) { geo.dispose(); shelf.delete(key); }
+  return shelf.size;
 }
 
+const bubble = (char: string, font: Font, puff: number) => shared(font, `${char}|bubble|${puff}`, () => bubbleGeometry(char, font, puff));
+const solidGeometry = (char: string, font: Font, opt: InflateOptions) => shared(font, `${char}|${opt.puff}|${opt.res}|${opt.seam}|${opt.inset ?? 0}`, () => inflatedGeometry(char, font, opt));
 function slab(char: string, font: Font, id: SurfaceId, seed: number) {
-  const { rough, ...cut } = SLABS[id]!, key = `${char}|${id}|${rough ? seed % 7 : 0}`;
-  let cache = caches.get(font);
-  if (!cache) caches.set(font, (cache = new Map()));
-  let geo = cache.get(key) ?? null;
-  if (!geo && (geo = slabGeometry(char, font, { ...cut, res: 144, lump: rough ? uneven(rough) : undefined }))) { geo.userData.cached = true; cache.set(key, geo); }
-  return geo;
+  const { rough, ...cut } = SLABS[id]!;
+  return shared(font, `${char}|${id}|${rough ? seed % 7 : 0}`, () => slabGeometry(char, font, { ...cut, res: 144, lump: rough ? uneven(rough) : undefined }));
 }
 
 /** How each coat is cut. Lengths in em. */
@@ -87,7 +76,7 @@ export function buildLetter(char: string, font: Font, style: StyleId, opt: Lette
     return coat;
   }
 
-  if (style === "yarn") return yarnLetter(char, font, opt.color, opt.seed, own);
+  if (style === "yarn") return yarnLetter(char, font, opt.color, opt.seed, own, opt.slight);
   if (style === "sprinkles") {
     const geo = foil?.toNonIndexed() ?? solidGeometry(char, font, { res: 72, seam: 0, puff: BODY, inset: 0.02 });
     return geo ? packedLetter(geo, opt.color, opt.seed, size) : new THREE.Group();
