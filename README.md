@@ -154,6 +154,7 @@ text and settings ─► Scene (JSON) ─► letter shapes ─► material ─�
 | `src/type` | Letter shapes, pure maths |
 | `src/scene` | What a picture is: the scene, tuned settings, links |
 | `src/unity`, `unity` | The Unity engine: its renderer, and the Unity project |
+| `brand` | The app icon and what renders it |
 | `tests` | `unit` and `browser` |
 
 Folders only import downwards, and ESLint enforces it. `CLAUDE.md` has the map file by file.
@@ -173,6 +174,7 @@ Needs Node 22.19 or newer (`.node-version`), and a browser with WebGL 2.
 | `npm run check` | Types, lint, unit tests and the browser test. Run it before every commit |
 | `npm run build` | Static files in `dist` |
 | `npm run build:unity` | The Unity engine, into `public/unity`. Needs Unity 6. Again after every change to a shader, material, element, place or weather, and commit the result |
+| `npm run icon` | Renders the app icon again, in every size. Takes minutes; `npm run icon -- draft` makes a rough one to look at |
 | `npm run unity:check` | Whether the Unity engine is still up to date. Needs no Unity |
 | `npm run deploy` | Build and publish. Changes the live site |
 

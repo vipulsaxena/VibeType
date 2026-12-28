@@ -13,6 +13,7 @@
     "build": "tsc --noEmit && vite build",
     "build:unity": "node unity/build.mjs",
     "unity:shaders": "node unity/make-shaders.mjs",
+    "icon": "node brand/make-icon.mjs",
     "unity:check": "node unity/make-shaders.mjs --check",
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy"
