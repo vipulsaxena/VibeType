@@ -53,6 +53,8 @@ export function dissolve(canvas: HTMLCanvasElement, over: HTMLCanvasElement) {
 
 type Place = { left: number; top: number; width: number; height: number };
 const OPENING = 560, RIDE = "cubic-bezier(0.32, 0.72, 0, 1)"; // a large thing: it sets off gently and arrives softly
+/** How a large thing moves, or nothing when it is to be there at once. */
+export const ride = (): KeyframeAnimationOptions | null => (still() ? null : { duration: OPENING, easing: RIDE, fill: "both" }); // held at both ends, or the first frame shows the end
 /**
  * Everything in `parts` goes from where it is to where `change` puts it. The first holds the others. What is only there at one
  * end fades. `hold` is called when all of them are about to move, with their places set by hand; `done` when they have arrived.
@@ -66,11 +68,11 @@ export function morph(parts: HTMLElement[], change: () => void, hold: () => void
   const from = look(), seen = parts.map((n) => Number(getComputedStyle(n).opacity));
   parts.forEach((n) => n.getAnimations().forEach((a) => a.cancel()));
   change();
-  if (still()) { done(); return null; }
+  const timing = ride();
+  if (!timing) { done(); return null; }
   const to = look();
   hold();
   const px = (p: Place, opacity: number, rise = 0) => ({ left: `${p.left}px`, top: `${p.top}px`, width: `${p.width}px`, height: `${p.height}px`, opacity, translate: `0 ${rise}px` });
-  const timing: KeyframeAnimationOptions = { duration: OPENING, easing: RIDE, fill: "both" }; // held at both ends, or the first frame shows the end
   const all = parts.map((n, i) => {
     const comes = !from[i].width, goes = !to[i].width, a = comes ? to[i] : from[i], b = goes ? from[i] : to[i];
     // what comes waits for its room; what goes is gone before the room is

@@ -65,11 +65,11 @@ html:not([data-ready]) #stage { opacity: 0; } /* the first picture comes up, it 
 #fix { flex: none; border-radius: 22px; background: var(--ink) !important; color: var(--paper); font-size: 14px; }
 #dismiss { flex: none; width: 44px; padding: 0; border-radius: 22px; background: none; }
 /* no 3D here: the message is all there is */
-.dark-room :is(#panel, #side, #dock, #engine) { display: none; }
+.dark-room :is(#panel, #side, #dock) { display: none; }
 .dark-room #status { left: 50%; top: 50%; translate: -50% -50%; max-width: min(460px, 100% - 32px); }
 .dark-room #dismiss { display: none; }
 body:has(#shutter.rolling) #status::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--mark); }
-#dock { position: absolute; left: 0; right: 392px; bottom: 12px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; pointer-events: none; }
+#dock { position: fixed; left: 0; right: 392px; bottom: 12px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; pointer-events: none; }
 #dock > * { pointer-events: auto; }
 #modes { justify-self: end; }
 #modes, #zoom, #rail { padding: 3px; border-radius: 25px; background: var(--paper); font-size: 14px; }
@@ -78,7 +78,7 @@ body:has(#shutter.rolling) #status::before { content: ""; display: inline-block;
 #modes button, #zoom button { min-width: 44px; padding: 0 14px; border-radius: 22px; background: none; font-size: 14px; }
 #modes::before { border-radius: 22px; }
 #zoom output { min-width: 34px; text-align: center; }
-#side { position: absolute; right: 404px; top: 50%; transform: translateY(-50%); display: grid; gap: 8px; }
+#side { position: fixed; right: 404px; top: 50%; transform: translateY(-50%); display: grid; gap: 8px; }
 #rail { flex-direction: column; }
 #zoom { flex-direction: column-reverse; } /* closer is up */
 #zoom button { width: 44px; padding: 0; }
@@ -100,7 +100,8 @@ body:has(#shutter.rolling) #status::before { content: ""; display: inline-block;
 
 /* ── The panel ── */
 #panel { position: fixed; top: 12px; right: 12px; bottom: 12px; width: 380px; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 20px; border-radius: 24px; background: var(--paper); box-shadow: var(--lift); scrollbar-width: none; }
-#panel, #rail, #modes, #zoom { transition: opacity var(--move); }
+#panel { transition: opacity var(--move), translate var(--move), visibility 280ms; }
+#rail, #modes, #zoom { transition: opacity var(--move); }
 #panel::-webkit-scrollbar { display: none; }
 header { display: flex; align-items: center; justify-content: space-between; min-height: 60px; }
 h1 { margin: 0; font-size: 22px; line-height: 1; font-weight: 650; letter-spacing: -0.03em; }
@@ -144,30 +145,31 @@ h2, h3 { margin: 0 0 8px; font-size: 15px; line-height: 20px; font-weight: 650; 
 .round { flex: none; width: 44px; padding: 0; border-radius: 22px; }
 .round svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .back { display: flex; gap: 4px; margin-left: auto; }
-.size { margin-left: 4px; }
+.size { flex: none; margin-left: 4px; padding: 0 12px; border-radius: 22px; background: none; font-weight: 650; }
+header .size { margin-right: -12px; }
 
 /* ── The studio opens small: the words, Generate, and the key to all the rest ── */
 .compact #panel { top: auto; right: auto; left: calc(50% - var(--wide) / 2); bottom: 24px; width: var(--wide); height: 100px; padding: 10px; overflow: hidden; --wide: min(580px, 100vw - 24px); }
-.compact .ask { height: 80px; margin-right: 54px; }
+.compact .ask { height: 80px; margin-right: 74px; }
 .compact #panel .ask textarea { padding-right: 160px; padding-bottom: 12px; }
 .compact .deal { bottom: 18px; right: 18px; }
 .compact header { display: contents; }
-.compact .size { z-index: 1; position: absolute; right: 10px; top: 28px; margin: 0; }
+.compact .size { z-index: 1; position: absolute; right: 14px; top: 28px; margin: 0; }
 .compact:not(.gliding) :is(.all, h1, .back) { display: none; }
-#side, #dock, #engine { transition: opacity var(--move), visibility 280ms; }
-body:not(.compact) :is(#side, #dock) { transition-delay: 260ms; } /* once the picture has made room */
-.compact :is(#side, #dock) { opacity: 0; visibility: hidden; }
+/* the camera’s controls go where the panel leaves room, on the same clock */
+#side, #dock { transition: opacity var(--move), visibility 280ms, right 560ms cubic-bezier(0.32, 0.72, 0, 1), bottom 560ms cubic-bezier(0.32, 0.72, 0, 1); }
+.compact #dock { right: 0; bottom: 136px; }
+.compact #side { right: 12px; }
+/* a tap on the picture: nothing but the picture */
+.bare :is(#panel, #side, #dock) { opacity: 0; visibility: hidden; }
+.bare #panel { translate: 0 16px; }
 /* on the way from one to the other every part has its place set by hand, see morph in motion.ts */
 .gliding #panel { right: auto; bottom: auto; overflow: hidden; pointer-events: none; }
 .gliding :is(#mark, #dock, #side) { pointer-events: none; }
 .gliding #mark { visibility: hidden; }
-.gliding #crop { transition: opacity 240ms, left 560ms cubic-bezier(0.32, 0.72, 0, 1), top 560ms cubic-bezier(0.32, 0.72, 0, 1), width 560ms cubic-bezier(0.32, 0.72, 0, 1), height 560ms cubic-bezier(0.32, 0.72, 0, 1); }
+.gliding #crop, .sliding #crop { transition: opacity 240ms, left 560ms cubic-bezier(0.32, 0.72, 0, 1), top 560ms cubic-bezier(0.32, 0.72, 0, 1), width 560ms cubic-bezier(0.32, 0.72, 0, 1), height 560ms cubic-bezier(0.32, 0.72, 0, 1); }
 .gliding header { display: contents; }
 .gliding #panel :is(h1, .back, .size, .ask, .all) { position: absolute; margin: 0; }
-/* which engine draws: always in the same corner, beside nothing */
-#engine { position: absolute; z-index: 1; left: 12px; top: 12px; width: 176px; border-radius: 25px; background: var(--paper); font-size: 14px; }
-#engine::before, #engine button { border-radius: 22px; }
-body:not(.dark-room):has(#engine:not([hidden])) #status { top: 70px; }
 /* what the studio mutters while it works */
 #joke { position: absolute; z-index: 1; left: var(--cx, 50%); top: var(--cy, 50%); width: min(420px, 74vw); margin: 0; translate: -50% -50%; text-align: center; text-wrap: balance; font-size: 28px; line-height: 34px; font-weight: 650; letter-spacing: -0.025em; }
 #joke span { display: inline-block; }
@@ -189,7 +191,9 @@ button:active:not(:disabled) { transform: scale(0.97); }
 button:disabled { color: var(--ink-2); opacity: 0.5; cursor: default; }
 @media (hover: hover) { button:not(:disabled, .chip, .text, .tile):hover, .file:hover { background: var(--line); } }
 button[aria-pressed="true"]:not(.chip, .tile) { background: var(--ink) !important; color: var(--paper); }
-button.glyph { min-width: 44px; padding: 0 8px; }
+button.glyph { flex: none; min-width: 44px; padding: 0 8px; }
+/* the letters, to edit one: one row, however long the text is */
+.glyphs { display: flex; gap: 8px; margin: -4px -20px 16px; padding: 4px 20px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 button.text { text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px; text-decoration-thickness: 1px; }
 button.text { background: none; padding: 0; font-size: 14px; }
 :focus-visible, .file:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -299,13 +303,22 @@ details section:first-of-type { margin-top: 0; }
 #result form { display: flex; gap: 8px; justify-content: center; }
 
 @media (max-width: 760px) {
-  #panel { --low: max(8px, env(safe-area-inset-bottom)); }
+  body { --low: max(8px, env(safe-area-inset-bottom)); }
   body:not(.compact) #panel { top: 48dvh; left: 0; right: 0; bottom: 0; width: auto; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; }
-  body:not(.compact, .gliding) #view { bottom: calc(52dvh - 24px); } /* on under the panel’s round corners, and no further */
-  #dock { left: 8px; right: 8px; bottom: 32px; gap: 12px; }
+  body:not(.compact, .gliding, .bare) #view { bottom: calc(52dvh - 24px); } /* on under the panel’s round corners, and no further */
+  #dock, .compact #dock { left: 8px; right: 8px; bottom: calc(52dvh + 8px); gap: 12px; }
+  .compact #dock { bottom: calc(var(--low) + 158px); }
   #side { display: contents; }
-  #rail { position: absolute; right: 8px; top: 8px; }
-  #zoom { position: absolute; right: 8px; bottom: 39px; flex-direction: row; } /* beside the shutter: a phone has no height to spare */
+  #rail { position: fixed; right: 8px; top: 8px; }
+  #zoom { position: fixed; right: 8px; bottom: calc(52dvh + 15px); flex-direction: row; transition: opacity var(--move), visibility 280ms, bottom 560ms cubic-bezier(0.32, 0.72, 0, 1); }
+  .compact #zoom { bottom: calc(var(--low) + 165px); }
+  #rail { transition: opacity var(--move), visibility 280ms; }
+  /* small: in a row above the letters, which are as wide as the phone. It turns out of sight */
+  .compact #rail { flex-direction: row; }
+  .compact #rail button[hidden] { width: 0; }
+  .gliding #rail { visibility: hidden; transition: none; }
+  .compact #status { top: 66px; }
+  .bare :is(#rail, #zoom) { opacity: 0; visibility: hidden; } /* beside the shutter: a phone has no height to spare */
   #status { left: 8px; top: 8px; max-width: calc(100% - 74px); }
   #status[data-is="wrong"] { flex-wrap: wrap; justify-content: flex-end; padding: 6px; }
   #wrong { flex: 1 0 calc(100% - 20px); margin: 0 10px; padding-bottom: 0; }
@@ -313,11 +326,10 @@ details section:first-of-type { margin-top: 0; }
   .ask { height: 64px; }
   .compact #panel { --wide: calc(100vw - 16px); bottom: var(--low); height: 146px; }
   .compact .ask { height: 126px; margin-right: 0; }
-  .compact #panel .ask textarea { padding: 12px 68px 60px 16px; }
+  .compact #panel .ask textarea { padding: 12px 84px 60px 16px; }
   .compact .deal { left: 10px; right: 10px; bottom: 10px; width: auto; height: 48px; border-radius: 24px; }
-  .compact .size { top: 18px; right: 18px; background: var(--paper); }
-  #engine { left: 8px; top: 8px; width: 160px; }
-  body:not(.dark-room):has(#engine:not([hidden])) #status { top: 66px; }
+  .compact .size { top: 12px; right: 14px; }
+  .glyphs { margin-inline: -16px; padding-inline: 16px; }
   #joke { font-size: 22px; line-height: 28px; }
   body:not(.compact) #making::after { bottom: 68px; } /* the picture goes on under the panel’s round corners */
   body:not(.compact) #panel .ask textarea { padding: 7px 160px 7px 16px; }

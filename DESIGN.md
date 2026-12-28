@@ -7,7 +7,7 @@ Values live in `src/ui/styles.css`.
 
 ## The ten principles, applied
 
-1. **Innovative.** Only where it helps: tap a letter to change that letter.
+1. **Innovative.** Only where it helps: one letter can be changed on its own.
 2. **Useful.** A control that would do nothing now is not shown. No fur, no fur dials (`when` in `ui/controls.ts`).
 3. **Aesthetic.** Alignment, spacing and one typeface do the work. No ornament. A control looks like what it does: a value is a tuning scale, a direction is something you turn.
 4. **Understandable.** Plain names: Material, Light, Air. A thing is chosen by a card with its picture and its name; nothing repeats that name. Every slider shows its value.
@@ -43,7 +43,9 @@ Values live in `src/ui/styles.css`.
 - A place and its letters are one picture: something of each must reach the other (a shadow, a colour, a reflection, a blur). A place brings its own best colour and light, but never overrides one the person chose (`usePlace`).
 - Things (materials, elements, places) are chosen by picture, four cards to a row, places in one row of tall ones that scrolls sideways; prints and colours by a chip of themselves; words (light, format) from a row of keys, weather with a line drawing on each key; values on a scale; directions on a round instrument. A value always shows its unit: %, °, mm.
 - Many materials are sorted into four families: Shiny, Clear, Soft, Solid. The family of the chosen one is open.
-- The studio opens small: the words, Generate, and one key for the rest. Within a visit it stays as it was left. Whatever is not needed to get a picture is not in the small view.
+- The studio opens small: the words, Generate, the camera, and one plain word, More, for the rest. The sheet opens from that key and from nothing else. Whatever is not needed to get a picture is not in the small view.
+- A tap on the picture puts every control away, and the next tap brings back the small studio. Any tap does: a letter is no exception. While a take is recorded or finished the controls stay. A finger beside the text only puts the keyboard away.
+- One letter is edited from the row of letters at the top of the sheet.
 - Until the person writes something the words are the studio’s own: playful, two short lines, others every time. Never change what a person wrote.
 - Generate is the one filled key in the panel, and the one that plays, asked for by the owner. Its letters are loose, like those on the table. While new letters are made it says “Generating”, an orange ball hops along and squashes each letter, and it takes no second press. Then it is pleased for a second. To a screen reader it only says Generate or Generating. The first start stays plain: the icon, the name, a line under it.
 - Meanwhile the cleared table says one silly line at a time (`quips.ts`), never unkind and never about the person. Errors are never silly. The table is cleared meanwhile, in the light or dark of the tool (`--mat`), and its edges glow. That glow is the only ornament, asked for by the owner. A finished picture comes back whole. New words do the same once the hand has rested.
@@ -53,16 +55,16 @@ Values live in `src/ui/styles.css`.
 - Where pieces gather is the one row where several keys can be down at once; Everywhere lifts them all.
 - The text and all of the letters' material are in view at 900 px of height. The shutter always is.
 - A choice of another kind stands apart: One material or Mix is asked before which. Where a colour can be changed, the way back to its own is beside it, and only while it is needed.
-- The render engine is a two-way switch at the top left of the picture, in both views: it changes how the picture is made, not the picture. Without a second engine it is not shown.
+- The render engine is a two-way switch in the sheet, under Format, never on the picture: it changes how the picture is made, not the picture. Without a second engine it is not shown.
 - Light and air share one plate: the same size, the same printed scale. The top of the light knob is in front of the letters, the bottom behind them. It has no end.
 - The brand is the app icon and the name, Vibe.type. They stand together where somebody arrives: the loading screen and the README. In the studio the mark is the name alone, in ink, nothing beside it. The icon: “3D” in white fur, rendered with the studio, inside a tile of liquid glass that is the icon’s own shape. The tile glows blue, peach, magenta and violet, and each side of the fur takes the colour of the glow it faces. The browser tab shows it cropped closer, so the letters stay large. Never redraw, recolour or crop it otherwise; `brand/icon.png` is the large copy.
 - Touch targets are at least 44 px high. Focus is a 2 px ring with a 2 px offset.
 - Orange is never text, and never the only sign of a state: there is always a readout next to it.
 - One picture dissolves into the next when a tap changes it. What follows the hand never dissolves.
-- The camera’s controls lie on the picture, where a phone has them: the shutter in the middle, photo or video on its left, tools and zoom at the edge. On a phone, zoom is on its right. The shutter is orange only for film. Filming is by hand: there are no ready-made moves.
+- The camera’s controls lie on the picture, where a phone has them: the shutter in the middle, photo or video on its left, tools and zoom at the edge. On a phone, zoom is on its right, and in the small view the tools stand in a row above the letters, so they cover none. The shutter is orange only for film. Filming is by hand: there are no ready-made moves.
 - The camera is held in the hand: the keys beside the picture only do what the hand does, and Reset shows only when there is something to reset. While it moves, the edges of the picture and its thirds are shown.
 - A value that changes a shape is felt while the hand moves, and settles softly. It never waits for the exact result, and never jumps when that arrives.
-- A material shows only the dials that describe it: air for what is inflated, length and density for fur. No dial for all of them. In a mix of three or more, tap a letter to reach the dials of its material.
+- A material shows only the dials that describe it: air for what is inflated, length and density for fur. No dial for all of them. In a mix of three or more, choose a letter to reach the dials of its material.
 - Undo and Redo are two round keys beside the name, always in the same place, pale when there is nowhere to go. Choosing a material keeps the person's colours and single letters.
 - Messages say what is happening or what to do next, in plain words.
 - An error has a mark, a short shake and a key with the way on, and it stays until it is dealt with or solved. It never blames, and says what was kept.

@@ -72,6 +72,16 @@ const tests = {
       assert.equal(full.all, true); assert.equal(full.canvas, 0, "nothing keeps holding the picture");
       await page.click(".size"); await arrived();
       const back = await seen();
+      // a tap on the picture, letters or not: nothing but the picture. The next one brings the small studio, never the sheet
+      const shown = () => page.evaluate(() => ["#panel", "#shutter", "#rail", "#zoom"].map((s) => document.querySelector(s).checkVisibility({ visibilityProperty: true })));
+      const tap = async () => { await page.mouse.click(viewport.width * 0.4, viewport.height * 0.35); await page.waitForFunction(() => !document.body.classList.contains("sliding") && !document.querySelector("#panel").getAnimations().length); };
+      assert.deepEqual(await shown(), [true, true, true, true]);
+      await tap(); assert.deepEqual(await shown(), [false, false, false, false]);
+      await tap(); assert.deepEqual(await shown(), [true, true, true, true]);
+      await page.click('button:text-is("More")'); await arrived();
+      await tap(); assert.deepEqual(await shown(), [false, false, false, false]);
+      await tap(); const again = await seen();
+      assert.deepEqual([again.panel, again.crop, again.all], [small.panel, small.crop, false]);
       assert.deepEqual(back.crop, small.crop); assert.deepEqual(back.panel, small.panel);
       assert.deepEqual(trouble, []);
       await page.close(); // or it goes on sharpening its picture, and the next one waits for the one graphics card
@@ -403,6 +413,7 @@ const tests = {
     if (!existsSync("dist/unity/page/Build/VibeType.loader.js")) return; // only where Unity was built
     const { page, trouble } = await open(scene({ text: "u" }));
     await page.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => b.textContent === "Unity"));
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll("button")].find((b) => b.textContent === "Unity").closest("#panel .all")), "the switch is in the sheet, not on the picture");
     await press(page, "Unity");
     await page.waitForURL(/unity\/page/);
     await page.waitForSelector('html[data-ready="1"][data-open="1"]', { state: "attached" });

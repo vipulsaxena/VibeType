@@ -4,7 +4,7 @@ import { MIXED } from "../materials/pack";
 import { PRINT_IDS, type PrintId } from "../materials/prints";
 import { BACKDROPS, ELEMENT_IDS, elementsOf, mixFrom, mixWith, PLACES, SOME, RATIOS, useMaterial, usePlace, type ElementId, type Layout, type LightId, type MotionId, type Scene, type SetId, type SpotId, type WeatherId } from "../scene/state";
 import { ours } from "../scene/words";
-import { $, calm } from "../app/dom";
+import { calm } from "../app/dom";
 import { countOf } from "../studio/air";
 import type { LookId } from "../studio/develop";
 import { btn, Controls, el, group, round, row } from "./controls";
@@ -76,20 +76,16 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
   /** What belongs together: the letters, the elements, the scene. The groups that follow stand in it. */
   const chapter = (title: string) => { into = el("section", { className: "part" }, [el("h2", { textContent: title })]); all.append(into); };
   const uses = (...ids: StyleId[]) => Array.from({ length: h.count() }, (_, i) => h.resolved(i).style).some((s) => ids.includes(s));
-  /** One letter, or a word of one or two materials. In a larger mix the dials would be a wall: tap a letter to reach its own. */
+  /** One letter, or a word of one or two materials. In a larger mix the dials would be a wall: choose a letter to reach its own. */
   const dialled = (id: StyleId) => {
     const i = h.selected();
     return i !== null ? h.resolved(i).style === id : uses(id) && new Set(Array.from({ length: h.count() }, (_, k) => h.resolved(k).style)).size < 3;
   };
   const undo = round("Undo", "M9 14 4.500 9.500 9 5M4.500 9.500H14a5 5 0 0 1 0 10h-3", h.undo), redo = round("Redo", "M15 14l4.500-4.500L15 5M19.500 9.500H10a5 5 0 0 0 0 10h3", h.redo);
-  const MORE = "M4 8h9M19 8h1M4 16h1M11 16h9M16 5.500v5M8 13.500v5", LESS = "M19 5l-5.500 5.500M13.500 6v4.500H18M5 19l5.500-5.500M10.500 18v-4.500H6";
-  const size = round("All controls", MORE, () => h.show(!h.compact()), "size");
+  const size = btn("More", () => h.show(!h.compact()), "size");
   c.follow(() => {
     undo.disabled = !h.undoable(); redo.disabled = !h.redoable();
-    const small = h.compact(), name = small ? "All controls" : "Fewer controls";
-    if (size.getAttribute("aria-label") === name) return;
-    size.setAttribute("aria-label", name); size.title = name;
-    size.querySelector("path")!.setAttribute("d", small ? MORE : LESS);
+    size.textContent = h.compact() ? "More" : "Less"; size.setAttribute("aria-expanded", String(!h.compact()));
   });
   root.append(el("header", {}, [el("h1", { textContent: "Vibe.type" }), el("div", { className: "back" }, [undo, redo]), size]));
 
@@ -114,6 +110,21 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
 
   // ── Letters. Material: for the whole word, or for the letter that is selected
   chapter("Letters");
+  const glyphs = el("div", { className: "glyphs", role: "group", ariaLabel: "Edit one letter" });
+  let spelt = ""; // made again only when the letters change, so the row stays where the hand left it
+  c.follow(() => {
+    const chars = Array.from({ length: h.count() }, (_, i) => h.resolved(i).char), now = chars.join("");
+    if (now !== spelt) {
+      spelt = now;
+      glyphs.replaceChildren(...chars.map((char, i) => {
+        const b = btn(char, () => h.select(h.selected() === i ? null : i), "glyph");
+        b.setAttribute("aria-label", `Edit letter ${i + 1}, ${char}`);
+        return b;
+      }));
+    }
+    [...glyphs.children].forEach((b, i) => b.setAttribute("aria-pressed", String(h.selected() === i)));
+  });
+  into.append(glyphs);
   const patchLetter = (p: { style?: StyleId; color?: string; print?: PrintId }) => {
     const i = h.selected(); if (i === null) return;
     h.set({ over: { ...h.get().over, [i]: { ...h.get().over[i], ...p } } });
@@ -284,6 +295,8 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
 
   into = all;
   section("Format", [c.row(4, Object.keys(RATIOS).map((r) => [btn(r, () => h.set({ ratio: r })), () => h.get().ratio === r]))]);
+  const { engine } = h;
+  if (engine) c.when(section("Render engine", [c.row(2, (Object.keys(ENGINES) as EngineId[]).map((id) => [btn(ENGINES[id], () => engine.use(id)), () => engine.now === id]))]), () => engine.there);
 
   // ── Everything else
   const more = el("details", {}, [el("summary", { textContent: "Fine-tune" })]);
@@ -297,27 +310,9 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
   section("Camera", [c.dial("Lens", "lens", 24, 135, 1, (v) => `${v} mm`), c.dial("Aperture", "blur", 0, 1, 0.05, (v) => (v ? `f/${(1.2 / v).toFixed(1).replace(/\.0$/, "")}` : "Sharp")),
     c.when(c.dial("Focus", "focus", -1, 1, 0.05, (v) => (v ? `${v < 0 ? "" : "+"}${Math.round(v * 100)}` : "Word")), () => h.get().blur > 0)]);
   section("Finish", [c.choice(FINISH, "look", 3)]);
-  const glyphs = row();
-  c.follow(() => {
-    const sel = h.selected();
-    glyphs.replaceChildren(...Array.from({ length: h.count() }, (_, i) => {
-      const b = btn(h.resolved(i).char, () => h.select(sel === i ? null : i), "glyph");
-      b.setAttribute("aria-pressed", String(sel === i));
-      b.setAttribute("aria-label", `Edit letter ${i + 1}, ${h.resolved(i).char}`);
-      return b;
-    }));
-  });
-  section("One letter", [glyphs]);
   const file = el("input", { type: "file", id: "font", accept: ".ttf,.otf,.woff" });
   file.onchange = () => { if (file.files?.[0]) h.font(file.files[0]); file.value = ""; };
   section("Font", [row(el("label", { className: "file" }, ["Use my font", file]))]);
-  const engine = h.engine;
-  if (engine) { // it lies on the picture, in sight with the small panel and the large one
-    const which = c.row(2, (Object.keys(ENGINES) as EngineId[]).map((id) => [btn(ENGINES[id], () => engine.use(id)), () => engine.now === id]));
-    which.id = "engine"; which.role = "group"; which.ariaLabel = "Render engine";
-    c.follow(() => { which.hidden = !engine.there; });
-    $("#view").append(which);
-  }
   const clear = el("input", { type: "checkbox" });
   clear.onchange = () => h.clear(clear.checked);
   section("Export", [el("label", { className: "line" }, ["Transparent background", clear]),

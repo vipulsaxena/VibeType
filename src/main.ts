@@ -139,8 +139,14 @@ store.onSync = () => {
   mark();
 };
 
-// ── The camera: hands on the picture, and the same things as keys beside it. A tap on a letter selects it ──
-const camera = new Camera($("#stage"), scene, (v) => { stage.framing(); void store.set(v); }, () => stage.tall, (x, y) => { const i = stage.pick(x, y); store.select(i); if (i !== null) view.show(false); }); // its controls come along
+// ── The camera: hands on the picture, and the same things as keys beside it. A tap puts the controls away, or brings them back ──
+const camera = new Camera($("#stage"), scene, (v) => { stage.framing(); void store.set(v); }, () => stage.tall, () => {
+  if (film.rolling || working) return;
+  const { activeElement: at } = document;
+  if (at instanceof HTMLTextAreaElement) return at.blur(); // a finger beside the text puts the keyboard away, no more
+  store.select(null);
+  view.tap();
+});
 const hand = (id: string, on: () => void) => { const b = $<HTMLButtonElement>(id); b.onclick = () => { on(); store.onSync(); }; return b; };
 const turnKey = hand("#turn", () => { camera.moving = false; }), moving = hand("#move", () => { camera.moving = true; }), front = hand("#front", () => camera.glide({ ...homeOf(scene()) }));
 hand("#closer", () => camera.step(1.25)); hand("#further", () => camera.step(1 / 1.25));

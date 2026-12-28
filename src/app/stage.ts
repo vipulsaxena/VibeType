@@ -385,8 +385,8 @@ export class Stage {
     this.still.step();
     const put = (own: Box, at: Box) => `translate(${at.x - (own.x * at.w) / own.w}px, ${at.y - (own.y * at.w) / own.w}px) scale(${at.w / own.w})`;
     const mine = { ...to, x: to.x + l, y: to.y + t };
-    canvas.animate([{ transform: put(mine, from) }, { transform: put(mine, to) }], timing);
     was.animate([{ transform: put(from, from), opacity: 1 }, { transform: put(from, to), opacity: 1 }], timing);
+    return canvas.animate([{ transform: put(mine, from) }, { transform: put(mine, to) }], timing);
   }
   /** It has arrived: draw it here, and let the old one go once this one is as good. */
   land() {
@@ -398,21 +398,22 @@ export class Stage {
     if (!this.busy) this.still.step();
     void this.developed(this.moving ? 3 : 14).then(() => { if (slid.length && slid.every((a) => a.playState !== "idle")) uncover(was); });
   }
-  /** How far the place has to go on around the picture, with the small panel and with the large one: the same place serves both, and never changes on the way. */
+  /** How far the place has to go on around the picture, with the small panel, the large one and none: the same place serves all, and never changes on the way. */
   private spread() {
     const W = this.view.clientWidth, tall = innerHeight, sheet = W <= 760;
-    const small = reach(this.within({ l: 0, t: 0, r: W, b: tall - (sheet ? 170 : 136) }), W, tall);
-    const high = sheet ? 0.48 * tall : tall, large = reach(this.within({ l: 0, t: 0, r: sheet ? W : W - 392, b: high - (high > 300 ? 84 : 0) }), W, sheet ? high + 24 : tall);
-    return { half: Math.max(small.half, large.half), high: Math.max(small.high, large.high) };
+    const small = reach(this.within({ l: 0, t: sheet ? 64 : 0, r: W, b: tall - (sheet ? 238 : 208) }), W, tall), none = reach(this.within({ l: 0, t: 0, r: W, b: tall }), W, tall);
+    const high = sheet ? 0.48 * tall : tall, large = reach(this.within({ l: 0, t: 0, r: sheet ? W : W - 392, b: high - (high > 240 ? 84 : 0) }), W, sheet ? high + 24 : tall);
+    return { half: Math.max(small.half, large.half, none.half), high: Math.max(small.high, large.high, none.high) };
   }
   /** What the panel leaves free of the window. */
   private free() {
-    const v = this.view.getBoundingClientRect(), p = $("#panel").getBoundingClientRect();
-    if (document.body.classList.contains("compact")) return { l: 0, t: 0, r: v.width, b: Math.max(40, p.top - v.top - 12) }; // nothing but the panel is in the way
+    const v = this.view.getBoundingClientRect(), p = $("#panel").getBoundingClientRect(), { classList } = document.body;
+    if (classList.contains("bare")) return { l: 0, t: 0, r: innerWidth, b: innerHeight };
+    if (classList.contains("compact")) return { l: 0, t: v.width <= 760 && v.height > 520 ? 64 : 0, r: v.width, b: Math.max(40, $("#panel").offsetTop - (v.height > 300 ? 84 : 12)) }; // the shutter stands between the picture and the panel, on a phone the tools above it
     const beside = p.left > v.left + v.width * 0.4;
     // the camera's own controls stand below and beside the picture, never on it
-    const b = (beside || p.top <= v.top ? v.height : Math.min(v.height, p.top - v.top)) - (v.height > 300 ? 84 : 0);
-    return { l: 0, t: !beside && b > 160 && b < 300 ? 48 : 0, r: beside ? p.left - v.left : v.width, b }; // on a small phone the letters would reach under the engine switch
+    const b = (beside || p.top <= v.top ? v.height : Math.min(v.height, p.top - v.top)) - (v.height > 240 ? 84 : 0);
+    return { l: 0, t: 0, r: beside ? p.left - v.left : v.width, b };
   }
   /** While the camera is in hand: the edges of the picture, and its thirds to compose by. */
   framing() { const c = $("#crop"); c.classList.remove("show"); c.classList.add("hold"); clearTimeout(this.held); this.held = window.setTimeout(() => c.classList.remove("hold"), 700); }
@@ -520,20 +521,4 @@ export class Stage {
     Object.assign(this.marker.style, { left: at(x0), right: at(-x1), top: at(-y1), bottom: at(y0) });
   }
 
-  /** The letter under a point on the screen, or null. */
-  pick(clientX: number, clientY: number): number | null {
-    const { canvas, camera } = this;
-    const r = canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
-    this.still.aim();
-    ray.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, 1 - ((clientY - r.top) / r.height) * 2), camera);
-    // boxes, not triangles: quick, and forgiving on a phone
-    let best: number | null = null, near = Infinity;
-    for (const o of this.word.children) {
-      const p = ray.ray.intersectBox(new THREE.Box3().setFromObject(o), new THREE.Vector3());
-      if (!p) continue;
-      const d = ray.ray.distanceToPoint(o.getWorldPosition(new THREE.Vector3()));
-      if (d < near) { near = d; best = o.userData.index; }
-    }
-    return best;
-  }
 }

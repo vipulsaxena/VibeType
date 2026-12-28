@@ -15,7 +15,7 @@ export class Camera {
   private at = new Map<number, { x: number; y: number }>();
   private travelled = 0;
 
-  constructor(canvas: HTMLElement, private get: () => Scene, private set: (v: Partial<View>) => void, /** height of the picture on screen */ private tall: () => number, tap: (x: number, y: number) => void) {
+  constructor(canvas: HTMLElement, private get: () => Scene, private set: (v: Partial<View>) => void, /** height of the picture on screen */ private tall: () => number, tap: () => void) {
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
     canvas.addEventListener("pointerdown", (e) => {
       this.halt();
@@ -37,7 +37,7 @@ export class Camera {
     });
     const up = (e: PointerEvent) => {
       if (!this.at.delete(e.pointerId)) return;
-      if (e.type === "pointerup" && this.travelled <= 6 && e.button === 0) tap(e.clientX, e.clientY);
+      if (e.type === "pointerup" && this.travelled <= 6 && e.button === 0) tap();
     };
     canvas.addEventListener("pointerup", up);
     canvas.addEventListener("pointercancel", up);
@@ -51,6 +51,7 @@ export class Camera {
       if (way) { if (this.moving !== e.shiftKey) this.move(way[0] * 12, way[1] * 12); else this.turn(way[0] * 3, way[1] * -3); }
       else if (e.key === "+" || e.key === "=") this.zoom(1.1);
       else if (e.key === "-") this.zoom(1 / 1.1);
+      else if (e.key === "Enter") tap();
       else return;
       e.preventDefault();
     });

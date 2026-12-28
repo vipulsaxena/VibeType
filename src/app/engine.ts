@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import { encode, type Scene } from "../scene/state";
 import { $ } from "./dom";
+import { reopen } from "./view";
 
 /** The two studios that can draw a scene. Each is a page of its own: two of them in one page would share the memory of one. */
 export type EngineId = "three" | "unity";
@@ -30,6 +31,7 @@ export class Engine {
     const url = new URL(PAGE[this.now][to], location.href);
     url.hash = encode(this.scene());
     $("#panel").inert = true;
+    reopen(); // the switch is in the sheet: it is still open over there
     location.assign(url);
   }
 }
