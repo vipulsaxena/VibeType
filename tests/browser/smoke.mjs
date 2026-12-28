@@ -73,14 +73,14 @@ const tests = {
       await page.click(".size"); await arrived();
       const back = await seen();
       // a tap on the picture, letters or not: nothing but the picture. The next one brings the small studio, never the sheet
-      const shown = () => page.evaluate(() => ["#panel", "#shutter", "#rail", "#zoom"].map((s) => document.querySelector(s).checkVisibility({ visibilityProperty: true })));
-      const tap = async () => { await page.mouse.click(viewport.width * 0.4, viewport.height * 0.35); await page.waitForFunction(() => !document.body.classList.contains("sliding") && !document.querySelector("#panel").getAnimations().length); };
-      assert.deepEqual(await shown(), [true, true, true, true]);
-      await tap(); assert.deepEqual(await shown(), [false, false, false, false]);
-      await tap(); assert.deepEqual(await shown(), [true, true, true, true]);
+      const shown = (on) => page.waitForFunction((on) => ["#panel", "#shutter", "#rail", "#zoom"].every((s) => document.querySelector(s).checkVisibility({ visibilityProperty: true }) === on), on); // they fade
+      const tap = async () => { await page.mouse.click(viewport.width * 0.4, viewport.height * 0.35); await page.waitForFunction(() => !document.body.classList.contains("sliding")); };
+      await shown(true);
+      await tap(); await shown(false);
+      await tap(); await shown(true);
       await page.click('button:text-is("More")'); await arrived();
-      await tap(); assert.deepEqual(await shown(), [false, false, false, false]);
-      await tap(); const again = await seen();
+      await tap(); await shown(false);
+      await tap(); await shown(true); const again = await seen();
       assert.deepEqual([again.panel, again.crop, again.all], [small.panel, small.crop, false]);
       assert.deepEqual(back.crop, small.crop); assert.deepEqual(back.panel, small.panel);
       assert.deepEqual(trouble, []);
