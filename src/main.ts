@@ -30,15 +30,14 @@ const AROUND = new Set<keyof Scene>(["floating", "around", "aroundColor", "aroun
 const OTHER = new Set<keyof Scene>(["mix", "over", "tone", "print", "set", "backdrop", "light", "look", "weather", "ratio", "layout", "seed", "around", "aroundMotion", "aroundAt"]);
 let turning = false, floated = scene().hover > 0;
 const waiting: (() => void)[] = []; // for the letters on stage to be the ones the scene asks for
-let wait = 0, broke = false, stale = false; // stale: the letters on stage are not yet what the scene says
+let wait = 0, stale = false; // stale: the letters on stage are not yet what the scene says
 const REST = 900; // ms without a key: the person has stopped typing
 let typing = false; // new words, and the hand has not come to rest: nothing is made yet
 const rebuild = async () => {
   const now = scene();
   typing = false;
-  try { await word.rebuild(); broke = false; } catch (e) {
+  try { await word.rebuild(); } catch (e) {
     console.error(e);
-    broke = true;
     waiting.splice(0).forEach((f) => f());
     say("");
     fail("These letters couldn’t be built.", store.undoable ? { label: "Undo", run: () => store.undo() } : { label: "Reload", run: () => location.reload() });
@@ -78,7 +77,7 @@ store.onChange = (keys) => {
 
 /** New letters are on their way: the table is cleared, and the picture comes back once it is whole. `start` sets the work going. */
 let dealing = false, dealt: Promise<void> = Promise.resolve();
-const LEAST = 1400; // ms: the ball gets to the end of the word, and a line can be read
+const LEAST = 1400; // ms: a line is typed, and can be read
 const making = (start: () => void) => {
   if (dealing) return start(); // the table is clear already: it waits for the newest letters
   dealt = clearing(start);
@@ -95,7 +94,7 @@ const clearing = async (start: () => void) => {
     await built;
     await stage.developed();
     await new Promise((ok) => setTimeout(ok, Math.max(0, LEAST - (performance.now() - began))));
-  } finally { document.body.classList.remove("making"); panel.busy(false, !broke); hush(); dealing = false; store.onSync(); }
+  } finally { document.body.classList.remove("making"); panel.busy(false); hush(); dealing = false; store.onSync(); }
 };
 /** Another picture, in one material or in a mix. The words stay, once the person has written them. Chance picks the hand; the hand itself is saved. */
 const generate = (mixed: boolean) => {

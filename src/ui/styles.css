@@ -19,6 +19,7 @@
     --ink: #f5f5f3; --ink-2: #b6b6b2; --cap: #4a4a49; --cap-2: #242424; --cap-line: rgb(255 255 255 / 0.14); --lift: none;
   }
 }
+@media (prefers-color-scheme: dark) { .compact #making { --lit: 0.2 !important; } }
 @media (prefers-contrast: more) { :root { --ink-2: var(--ink); --edge: var(--ink); --line: var(--edge); --rim: var(--ink); --rim-2: var(--ink); } }
 @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { :root { --glass: var(--paper); --frost: none; } }
 
@@ -43,6 +44,20 @@ html:not([data-ready]) #stage { opacity: 0; } /* the first picture comes up, it 
 #making::after { content: ""; position: absolute; inset: 44px; border-radius: 36px; background: var(--mat); box-shadow: 0 0 36px 30px var(--mat); }
 .making #making::before { animation: around 6s linear infinite; }
 @keyframes around { to { rotate: 360deg; } }
+/* full: what lies on it is solid meanwhile, or the glow would shine through every key */
+.making:not(.compact) :is(#panel, #status, #modes, #zoom, #rail) { background: var(--paper); }
+/* small: pale lights drift over the whole table, like a mesh of colours, and the glow is around the card */
+.compact #making { --lit: 0.5; }
+.compact #making::before, .compact #making::after { inset: -30%; width: auto; aspect-ratio: auto; translate: none; border-radius: 0; box-shadow: none; opacity: var(--lit); }
+.compact #making::before { background: radial-gradient(closest-side, #f7c9a8, transparent) 8% 6% / 62% 58% no-repeat, radial-gradient(closest-side, #b9c8fb, transparent) 96% 44% / 66% 60% no-repeat; }
+.compact #making::after { background: radial-gradient(closest-side, #f6bcd6, transparent) 78% 4% / 58% 54% no-repeat, radial-gradient(closest-side, #bfe6da, transparent) 6% 88% / 68% 58% no-repeat; }
+.making.compact #making::before { animation: drift 9s ease-in-out infinite alternate; }
+.making.compact #making::after { animation: drift 12s ease-in-out infinite alternate-reverse; }
+@keyframes drift { from { transform: translate(-7%, -5%) scale(1); } to { transform: translate(8%, 6%) scale(1.12); } }
+#halo { display: none; position: absolute; z-index: 1; left: calc(50% - var(--wide) / 2 - 5px); bottom: calc(var(--foot) - 5px); width: calc(var(--wide) + 10px); height: calc(var(--tall) + 10px); border-radius: 29px; overflow: hidden; filter: blur(9px); opacity: 0.6; }
+.compact #halo { display: block; }
+#halo::before { content: ""; position: absolute; left: 50%; top: 50%; width: 130%; aspect-ratio: 1; translate: -50% -50%; background: conic-gradient(#8fd8c4, #8fb8f5 14%, #a78bf0 28%, #ee8fc0 42%, #f3b98a 54%, #f59ab0 66%, #7fa6f5 82%, #8fd8c4); }
+.making #halo::before { animation: around 8s linear infinite; }
 .making #status[data-is="busy"] { opacity: 0; }
 /* which part will be saved: shown for a moment when the format changes, and while Save is in hand */
 #crop { position: absolute; pointer-events: none; opacity: 0; border-radius: 2px; box-shadow: 0 0 0 1.5px #fff, 0 0 0 200vmax rgb(0 0 0 / 0.42); transition: opacity 240ms; }
@@ -105,8 +120,8 @@ body:has(#shutter.rolling) #status::before { content: ""; display: inline-block;
 
 /* ── The panel ── */
 #panel { position: fixed; top: 12px; right: 12px; bottom: 12px; width: 380px; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 20px; border-radius: 24px; scrollbar-width: none; }
-#panel { transition: opacity var(--move), translate var(--move), visibility 280ms; }
-#rail, #modes, #zoom { transition: opacity var(--move); }
+#panel { transition: opacity var(--move), translate var(--move), visibility 280ms, background var(--move); }
+#rail, #modes, #zoom { transition: opacity var(--move), background var(--move); }
 #panel::-webkit-scrollbar { display: none; }
 header { display: flex; align-items: center; justify-content: space-between; min-height: 60px; }
 h1 { margin: 0; font-size: 22px; line-height: 1; font-weight: 650; letter-spacing: -0.03em; }
@@ -129,23 +144,11 @@ h2, h3 { margin: 0 0 8px; font-size: 15px; line-height: 20px; font-weight: 650; 
 .ask:has(textarea:focus) { box-shadow: inset 0 0 0 1.5px var(--rim-2); } /* light: the caret says the rest */
 #panel .ask textarea { height: 100%; min-height: 0; padding-bottom: 58px; background: none; border-radius: 18px; outline: none; scrollbar-width: none; }
 .deal { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; width: 140px; height: 44px; padding: 0; border-radius: 22px; overflow: hidden; background: var(--ink); color: var(--paper); font-weight: 650; }
-.deal:not(:disabled):hover { background: var(--ink) !important; }
-.deal:active:not(:disabled, [aria-busy="true"]) { transform: scale(1.04, 0.88); } /* soft, like what it makes */
-.deal svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--move), opacity var(--fast), margin var(--move); }
-.word { position: relative; display: block; line-height: 20px; white-space: pre; transition: translate var(--move); }
-.word > i { display: inline-block; font-style: normal; transform-origin: 50% 85%; }
-@media (hover: hover) {
-  .deal:not(:disabled, [aria-busy="true"], .pleased):hover .word > i { animation: loose 460ms var(--out) calc(var(--i) * 26ms); }
-  .deal:not(:disabled, [aria-busy="true"]):hover svg { transform: translateY(-2px); }
-}
-@keyframes loose { 30% { transform: translateY(-5px) rotate(-7deg) scale(0.96, 1.08); } 65% { transform: translateY(1px) scale(1.08, 0.88); } }
-/* at work: the arrow flies off, and the ball comes to hop along the word */
-.deal[aria-busy="true"] { cursor: default; opacity: 1; color: var(--paper); }
-.deal[aria-busy="true"] svg { transform: translateY(-34px); opacity: 0; margin-right: -26px; }
-.deal[aria-busy="true"] .word { translate: 0 5px; }
-.pleased svg { opacity: 0; transform: translateY(30px); margin-right: -26px; }
-.word > .ball { position: absolute; left: -3.5px; top: -5px; width: 7px; height: 7px; }
-.ball > i { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--mark); transform-origin: 50% 100%; }
+.deal:not(:disabled, [aria-busy="true"]):hover { background: var(--ink) !important; }
+.deal svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* nothing to press: while somebody types, and while a picture is made */
+.deal:is(:disabled, [aria-busy="true"]) { background: var(--fill) !important; color: var(--ink-2); opacity: 1; cursor: default; transform: none; }
+.deal[aria-busy="true"] svg { display: none; }
 /* a round key with a drawing */
 .round { flex: none; width: 44px; padding: 0; border-radius: 22px; }
 .round svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -154,7 +157,8 @@ h2, h3 { margin: 0 0 8px; font-size: 15px; line-height: 20px; font-weight: 650; 
 header .size { margin-right: -12px; }
 
 /* ── The studio opens small: the words, Generate, and the key to all the rest ── */
-.compact #panel { top: auto; right: auto; left: calc(50% - var(--wide) / 2); bottom: 24px; width: var(--wide); height: 100px; padding: 10px; overflow: hidden; --wide: min(580px, 100vw - 24px); }
+.compact #panel { top: auto; right: auto; left: calc(50% - var(--wide) / 2); bottom: var(--foot); width: var(--wide); height: var(--tall); padding: 10px; overflow: hidden; }
+.compact { --wide: min(580px, 100vw - 24px); --foot: 24px; --tall: 100px; } /* the card, and the glow around it */
 .compact .ask { height: 80px; margin-right: 74px; }
 .compact #panel .ask textarea { padding-right: 160px; padding-bottom: 12px; }
 .compact .deal { bottom: 18px; right: 18px; }
@@ -178,6 +182,7 @@ header .size { margin-right: -12px; }
 /* what the studio mutters while it works */
 #joke { position: absolute; z-index: 1; left: var(--cx, 50%); top: var(--cy, 50%); width: min(420px, 74vw); margin: 0; translate: -50% -50%; text-align: center; text-wrap: balance; font-size: 28px; line-height: 34px; font-weight: 650; letter-spacing: -0.025em; }
 #joke span { display: inline-block; }
+#joke i { font-style: normal; }
 .spots { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 4px; margin: 8px 0; }
 .spots button { padding: 0 2px; font-size: 14px; }
 .grid + .grid, .grid + .cards { margin-top: 8px; }
@@ -328,7 +333,7 @@ details section:first-of-type { margin-top: 0; }
   #wrong { flex: 1 0 calc(100% - 20px); margin: 0 10px; padding-bottom: 0; }
   header { min-height: 44px; margin-bottom: 12px; }
   .ask { height: 64px; }
-  .compact #panel { --wide: calc(100vw - 16px); bottom: var(--low); height: 146px; }
+  .compact { --wide: calc(100vw - 16px); --foot: var(--low); --tall: 146px; }
   .compact .ask { height: 126px; margin-right: 0; }
   .compact #panel .ask textarea { padding: 12px 84px 60px 16px; }
   .compact .deal { left: 10px; right: 10px; bottom: 10px; width: auto; height: 48px; border-radius: 24px; }
@@ -343,4 +348,4 @@ details section:first-of-type { margin-top: 0; }
 }
 @media (max-width: 380px) { #zoomed { display: none; } }
 @media (max-width: 760px) and (max-height: 520px) { #zoom { visibility: hidden; } } /* no room beside the rail: two fingers do it */
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after, *::backdrop, *::details-content { transition: none !important; } #crop.taken::after, #making::before, .word > i { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after, *::backdrop, *::details-content { transition: none !important; } #crop.taken::after, #making::before, #making::after, #halo::before { animation: none !important; } }

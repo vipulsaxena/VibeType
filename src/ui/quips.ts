@@ -17,18 +17,26 @@ export function quips(text: string, seed: number): () => string {
   return () => { const i = n++; return order[i % order.length].replace("{a}", own[Math.floor(rng(seed, i, 11) * own.length)] ?? ""); };
 }
 
-const STAY = 1900; // ms: long enough to read it, and to smile
-/** Say them on the cleared table, until it is told to stop. */
+const KEY = 32, STAY = 1500; // ms: from one letter to the next; to read a line, and to smile
+/** Type them on the cleared table, one after the other, until it is told to stop. The words stand in their place from the start, so nothing shifts. */
 export function mutter(at: HTMLElement, text: string, seed: number) {
   const next = quips(text, seed), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let timer = 0;
   const say = () => {
-    at.replaceChildren(...next().split(" ").flatMap((w, i) => {
-      const s = Object.assign(document.createElement("span"), { textContent: w });
-      if (!still) s.animate([{ opacity: 0, transform: "translateY(0.7em) rotate(4deg)" }, { opacity: 1, transform: "none" }], { duration: 420, delay: i * 45, easing: "cubic-bezier(0.34, 1.5, 0.64, 1)", fill: "backwards" });
-      return i ? [" ", s] : [s];
+    const line = next();
+    let n = 0;
+    at.replaceChildren(...line.split(" ").flatMap((w, i) => {
+      const word = document.createElement("span");
+      if (still) word.textContent = w;
+      else word.append(...[...w].map((c) => {
+        const key = Object.assign(document.createElement("i"), { textContent: c });
+        key.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 40, delay: (n++ + (i && 1)) * KEY, fill: "backwards" }); // no timer: it goes on while the letters are being built
+        return key;
+      }));
+      return i ? [" ", word] : [word];
     }));
+    timer = window.setTimeout(say, line.length * KEY + STAY);
   };
   say();
-  const timer = setInterval(say, STAY);
-  return () => clearInterval(timer);
+  return () => clearTimeout(timer);
 }

@@ -8,7 +8,6 @@ import { calm, mention } from "../app/dom";
 import { countOf } from "../studio/air";
 import type { LookId } from "../studio/develop";
 import { btn, Controls, el, group, round, row } from "./controls";
-import { dealKey } from "./dealkey";
 const PICTURES = import.meta.glob<string>("./materials/*.webp", { eager: true, import: "default", query: "?url" });
 const SETS: Record<SetId, string> = { plain: "Plain", wall: "Wall", sky: "Sky", water: "Water", meadow: "Meadow" };
 
@@ -93,7 +92,7 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
 
   // ── Text
   let making = false, open = false; // new letters are on their way; the mix is being put together: a tile now adds or takes away
-  let busy: (on: boolean, well?: boolean) => void = () => {};
+  let busy: (on: boolean) => void = () => {};
   const text = el("textarea", { rows: 2, maxLength: MOST, spellcheck: false });
   text.setAttribute("aria-label", "Your text");
   text.placeholder = "Type something";
@@ -102,8 +101,12 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
   c.follow(() => { if (document.activeElement !== text) text.value = h.get().text; });
   if (h.generate) {
     const deal = () => { if (!go.disabled && !making) h.generate!(open || h.get().mix.length > 1); };
-    const { key: go, busy: work } = dealKey(deal);
-    busy = (on, well) => { making = on; work(on, well); };
+    const go = btn("", deal, "deal"), says = el("span", { textContent: "Generate" });
+    go.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>';
+    go.prepend(says);
+    go.title = "Another picture of these words: new materials, colours, place, light, weather and elements";
+    // it says itself that it is at work: pale, without its arrow. It keeps the focus, but takes no second press
+    busy = (on) => { making = on; says.textContent = on ? "Generating" : "Generate"; go.setAttribute("aria-busy", String(on)); go.setAttribute("aria-disabled", String(on)); };
     c.follow(() => { go.disabled = !h.count() || !!h.waiting?.(); });
     text.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); deal(); } };
     root.append(el("div", { className: "ask" }, [text, go]));
@@ -321,5 +324,5 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
     row(btn("Copy image prompt", h.brief), ...(h.link ? [btn("Copy scene link", h.link)] : []))]);
 
   c.sync();
-  return Object.assign(c, { busy: (on: boolean, well?: boolean) => busy(on, well) });
+  return Object.assign(c, { busy: (on: boolean) => busy(on) });
 }

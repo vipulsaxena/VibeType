@@ -318,6 +318,7 @@ const tests = {
     // the key says so itself, and a second press while it works does nothing
     const busy = await find(page, "Generating");
     assert.equal(await busy.evaluate((b) => b.getAttribute("aria-busy")), "true");
+    assert.equal(await busy.evaluate((b) => b.getAnimations({ subtree: true }).filter((a) => !(a instanceof CSSTransition)).length), 0, "and nothing on it moves");
     await busy.evaluate((b) => b.click()); await busy.evaluate((b) => b.click());
     await is(false);
     const one = await saved();
@@ -333,7 +334,7 @@ const tests = {
     await is(true); await is(false);
     assert.equal(await page.evaluate(() => document.querySelector(".deal").disabled), false);
     await page.fill("textarea", "");
-    await page.waitForFunction(() => document.querySelector(".deal").disabled && document.querySelector(".deal").getAttribute("aria-label") === "Generate"); // it may still be clearing the table
+    await page.waitForFunction(() => document.querySelector(".deal").disabled && document.querySelector(".deal").textContent === "Generate"); // it may still be clearing the table
     assert.deepEqual(trouble, []);
   },
   async "lets the letters float, and rests when they stand still"(open) {
