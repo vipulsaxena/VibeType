@@ -402,7 +402,7 @@ export class Stage {
   private spread() {
     const W = this.view.clientWidth, tall = innerHeight, sheet = W <= 760;
     const small = reach(this.within({ l: 0, t: sheet ? 64 : 0, r: W, b: tall - (sheet ? 238 : 208) }), W, tall), none = reach(this.within({ l: 0, t: 0, r: W, b: tall }), W, tall);
-    const high = sheet ? 0.48 * tall : tall, large = reach(this.within({ l: 0, t: 0, r: sheet ? W : W - 392, b: high - (high > 240 ? 84 : 0) }), W, sheet ? high + 24 : tall);
+    const high = sheet ? 0.48 * tall : tall, large = reach(this.within({ l: 0, t: 0, r: sheet ? W : W - 392, b: high - (high > 200 ? 84 : 0) }), W, tall);
     return { half: Math.max(small.half, large.half, none.half), high: Math.max(small.high, large.high, none.high) };
   }
   /** What the panel leaves free of the window. */
@@ -412,7 +412,7 @@ export class Stage {
     if (classList.contains("compact")) return { l: 0, t: v.width <= 760 && v.height > 520 ? 64 : 0, r: v.width, b: Math.max(40, $("#panel").offsetTop - (v.height > 300 ? 84 : 12)) }; // the shutter stands between the picture and the panel, on a phone the tools above it
     const beside = p.left > v.left + v.width * 0.4;
     // the camera's own controls stand below and beside the picture, never on it
-    const b = (beside || p.top <= v.top ? v.height : Math.min(v.height, p.top - v.top)) - (v.height > 240 ? 84 : 0);
+    const b = (beside || p.top <= v.top ? v.height : Math.min(v.height, p.top - v.top)) - ((beside ? v.height : p.top) > 200 ? 84 : 0);
     return { l: 0, t: 0, r: beside ? p.left - v.left : v.width, b };
   }
   /** While the camera is in hand: the edges of the picture, and its thirds to compose by. */

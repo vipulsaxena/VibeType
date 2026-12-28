@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { newWords, ours, WORDS } from "../../src/scene/words";
+import { newWords, ours, rowsOf, WORDS } from "../../src/scene/words";
 import { quips } from "../../src/ui/quips";
 
 describe("the studio’s own words", () => {
@@ -20,4 +20,18 @@ describe("what it mutters", () => {
     expect(Array.from({ length: 24 }, quips("hey", 5))).not.toEqual(said);
   });
   it("needs no letters to say something", () => { const next = quips("!?", 1); for (let i = 0; i < 40; i++) expect(next()).not.toMatch(/[{}“]/); });
+});
+
+describe("long lines", () => {
+  it("go on in the next row, between words", () => {
+    expect(rowsOf("Happy birthday")).toEqual(["Happy", "birthday"]);
+    expect(rowsOf("Happy birthday to you")).toEqual(["Happy", "birthday to", "you"]);
+  });
+  it("leave short lines and long words alone, and lose no letter", () => {
+    expect(rowsOf("ice  / sea\nab")).toEqual(["ice  / sea", "ab"]);
+    expect(rowsOf("Donaudampfschifffahrt")).toEqual(["Donaudampfschifffahrt"]);
+    expect(rowsOf(" ")).toEqual([" "]);
+    const text = "the quick  brown fox\n jumps over it all ";
+    expect(rowsOf(text).join("").replace(/\s/g, "")).toBe(text.replace(/\s/g, ""));
+  });
 });

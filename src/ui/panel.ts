@@ -3,8 +3,8 @@ import { COLORS, FAMILIES, inflates, STYLE_IDS, TONE_IDS, TRAITS, traitsOf, TRUE
 import { MIXED } from "../materials/pack";
 import { PRINT_IDS, type PrintId } from "../materials/prints";
 import { BACKDROPS, ELEMENT_IDS, elementsOf, mixFrom, mixWith, PLACES, SOME, RATIOS, useMaterial, usePlace, type ElementId, type Layout, type LightId, type MotionId, type Scene, type SetId, type SpotId, type WeatherId } from "../scene/state";
-import { ours } from "../scene/words";
-import { calm } from "../app/dom";
+import { MOST, ours } from "../scene/words";
+import { calm, mention } from "../app/dom";
 import { countOf } from "../studio/air";
 import type { LookId } from "../studio/develop";
 import { btn, Controls, el, group, round, row } from "./controls";
@@ -54,6 +54,8 @@ export type Hooks = {
   undo: () => void;
   /** Another picture of the same words: in one material, or in a mix. */
   generate?: (mixed: boolean) => void;
+  /** Something is being typed: the picture starts by itself once the hand rests. */
+  waiting?: () => boolean;
   undoable: () => boolean;
   redo: () => void;
   redoable: () => boolean;
@@ -92,17 +94,17 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
   // ── Text
   let making = false, open = false; // new letters are on their way; the mix is being put together: a tile now adds or takes away
   let busy: (on: boolean, well?: boolean) => void = () => {};
-  const text = el("textarea", { rows: 2, maxLength: 80, spellcheck: false });
+  const text = el("textarea", { rows: 2, maxLength: MOST, spellcheck: false });
   text.setAttribute("aria-label", "Your text");
   text.placeholder = "Type something";
   text.onfocus = () => { if (ours(text.value)) requestAnimationFrame(() => text.select()); }; // the first key replaces words nobody wrote
-  text.oninput = () => h.set({ text: text.value });
+  text.oninput = () => { h.set({ text: text.value }); if (text.value.length === MOST) mention(`That is the most: ${MOST} characters keep the letters large.`); };
   c.follow(() => { if (document.activeElement !== text) text.value = h.get().text; });
   if (h.generate) {
-    const deal = () => { if (h.count() && !making) h.generate!(open || h.get().mix.length > 1); };
+    const deal = () => { if (!go.disabled && !making) h.generate!(open || h.get().mix.length > 1); };
     const { key: go, busy: work } = dealKey(deal);
     busy = (on, well) => { making = on; work(on, well); };
-    c.follow(() => { go.disabled = !h.count(); });
+    c.follow(() => { go.disabled = !h.count() || !!h.waiting?.(); });
     text.onkeydown = (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); deal(); } };
     root.append(el("div", { className: "ask" }, [text, go]));
   } else root.append(text);

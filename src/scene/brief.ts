@@ -1,3 +1,4 @@
+import { rowsOf } from "./words";
 import type { PrintId } from "../materials/prints";
 import type { StyleId } from "../materials/styles";
 import { BACKDROPS, elementsOf, type ElementId, type LightId, type MotionId, type Scene, type SetId, type SpotId, type WeatherId } from "./state";
@@ -41,7 +42,7 @@ const SPOTS: Record<SpotId, string> = { ring: "in a close ring around the word",
 const WHERE = (at: SpotId[]) => at.map((s) => SPOTS[s]).join(" and ");
 /** The scene as a finished prompt for an image model. */
 export function brief(S: Scene, letters: { char: string; style: StyleId; color: string; print?: PrintId }[]) {
-  const rows = S.text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const rows = rowsOf(S.text).map((l) => l.trim()).filter(Boolean);
   const used = [...new Set(letters.map((l) => l.style))];
   const material = used.length === 1 ? MATERIAL[used[0]] : "a different material for each letter";
   const things = elementsOf(S).map((e) => LOOSE[e]).join(", "), loose = things[0].toUpperCase() + things.slice(1);

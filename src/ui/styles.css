@@ -3,8 +3,9 @@
 
 :root {
   color-scheme: light dark;
-  --mat: #e6e6e4; --paper: #f7f7f5; --fill: #e9e9e6; --line: #dcdcd8; --edge: #7b7b77; --tile: #eeeeeb;
-  --ink: #111110; --ink-2: #5b5b57; --mark: #ff5c1a;
+  --mat: #e6e6e4; --paper: #f7f7f5; --fill: rgb(17 17 16 / 0.07); --line: rgb(17 17 16 / 0.13); --edge: #6f6f6b; --tile: rgb(17 17 16 / 0.05);
+  --ink: #111110; --ink-2: #4b4b47; --mark: #ff5c1a;
+  --glass: rgb(247 247 245 / 0.8); --rim: rgb(255 255 255 / 0.7); --rim-2: #fff; --frost: blur(24px) saturate(1.7); /* surfaces over the picture: a little of it comes through */
   --cap: #ffffff; --cap-2: #d9d9d5; --cap-line: rgb(0 0 0 / 0.1);
   --lift: 0 1px 2px rgb(0 0 0 / 0.05), 0 12px 32px rgb(0 0 0 / 0.07);
   --out: cubic-bezier(0.22, 1, 0.36, 1); --fast: 160ms var(--out); --move: 280ms var(--out); /* a state that changes; a thing that goes somewhere */
@@ -13,11 +14,13 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --mat: #0a0a0a; --paper: #171717; --fill: #242424; --line: #303030; --edge: #868683; --tile: #202020;
-    --ink: #f5f5f3; --ink-2: #a5a5a1; --cap: #4a4a49; --cap-2: #242424; --cap-line: rgb(255 255 255 / 0.14); --lift: none;
+    --mat: #0a0a0a; --paper: #171717; --glass: rgb(23 23 23 / 0.8); --rim: rgb(255 255 255 / 0.14); --rim-2: rgb(255 255 255 / 0.45);
+    --fill: rgb(245 245 243 / 0.09); --line: rgb(245 245 243 / 0.15); --edge: #959591; --tile: rgb(245 245 243 / 0.06);
+    --ink: #f5f5f3; --ink-2: #b6b6b2; --cap: #4a4a49; --cap-2: #242424; --cap-line: rgb(255 255 255 / 0.14); --lift: none;
   }
 }
-@media (prefers-contrast: more) { :root { --ink-2: var(--ink); --edge: var(--ink); --line: var(--edge); } }
+@media (prefers-contrast: more) { :root { --ink-2: var(--ink); --edge: var(--ink); --line: var(--edge); --rim: var(--ink); --rim-2: var(--ink); } }
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { :root { --glass: var(--paper); --frost: none; } }
 
 @property --turn { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
 
@@ -54,8 +57,10 @@ html:not([data-ready]) #stage { opacity: 0; } /* the first picture comes up, it 
 #crop.lines, #crop.lines::before, body.shooting #crop, body:has(#shutter:focus-visible) #crop { opacity: 1; }
 @media (hover: hover) { body:has(#shutter:hover) #crop { opacity: 1; } }
 
+/* frosted glass: everything that lies on the picture */
+#panel, #status, #modes, #zoom, #rail { background: var(--glass); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); box-shadow: inset 0 0 0 1px var(--rim), var(--lift); }
 /* ── The camera: under and beside the picture, never on it ── */
-#status { position: absolute; z-index: 1; left: 12px; top: 12px; display: flex; align-items: center; min-height: 44px; max-width: min(460px, 100% - 416px); padding: 0 16px; border-radius: 22px; background: var(--paper); font-size: 14px; font-variant-numeric: tabular-nums; pointer-events: none; opacity: 0; translate: 0 -8px; transition: opacity var(--fast), translate var(--move); }
+#status { position: absolute; z-index: 1; left: 12px; top: 12px; display: flex; align-items: center; min-height: 44px; max-width: min(460px, 100% - 416px); padding: 0 16px; border-radius: 22px; font-size: 14px; font-variant-numeric: tabular-nums; pointer-events: none; opacity: 0; translate: 0 -8px; transition: opacity var(--fast), translate var(--move); }
 #status[data-is] { opacity: 1; translate: none; }
 #status[data-is="busy"] { transition-delay: 250ms; } /* what is over in a blink is not worth a message */
 #said:empty, #wrong:empty, #status:not([data-is="wrong"]) > button { display: none; }
@@ -72,7 +77,7 @@ body:has(#shutter.rolling) #status::before { content: ""; display: inline-block;
 #dock { position: fixed; left: 0; right: 392px; bottom: 12px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; pointer-events: none; }
 #dock > * { pointer-events: auto; }
 #modes { justify-self: end; }
-#modes, #zoom, #rail { padding: 3px; border-radius: 25px; background: var(--paper); font-size: 14px; }
+#modes, #zoom, #rail { padding: 3px; border-radius: 25px; font-size: 14px; }
 #zoom, #rail { display: flex; align-items: center; }
 #modes:empty { visibility: hidden; }
 #modes button, #zoom button { min-width: 44px; padding: 0 14px; border-radius: 22px; background: none; font-size: 14px; }
@@ -99,7 +104,7 @@ body:has(#shutter.rolling) #status::before { content: ""; display: inline-block;
 #mark { position: absolute; border: 2px solid var(--mark); outline: 1px solid #111110; border-radius: 8px; pointer-events: none; }
 
 /* ── The panel ── */
-#panel { position: fixed; top: 12px; right: 12px; bottom: 12px; width: 380px; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 20px; border-radius: 24px; background: var(--paper); box-shadow: var(--lift); scrollbar-width: none; }
+#panel { position: fixed; top: 12px; right: 12px; bottom: 12px; width: 380px; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 20px; border-radius: 24px; scrollbar-width: none; }
 #panel { transition: opacity var(--move), translate var(--move), visibility 280ms; }
 #rail, #modes, #zoom { transition: opacity var(--move); }
 #panel::-webkit-scrollbar { display: none; }
@@ -120,8 +125,8 @@ h2, h3 { margin: 0 0 8px; font-size: 15px; line-height: 20px; font-weight: 650; 
   border: 1px solid transparent; background: var(--fill); color: inherit; font: inherit; font-size: 24px; font-weight: 650; line-height: 28px; letter-spacing: -0.025em;
 }
 /* the text, and the key that makes another picture of it */
-.ask { position: relative; height: 138px; border-radius: 18px; background: var(--fill); }
-.ask:has(textarea:focus) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.ask { position: relative; height: 138px; border-radius: 18px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--rim); transition: box-shadow var(--fast); }
+.ask:has(textarea:focus) { box-shadow: inset 0 0 0 1.5px var(--rim-2); } /* light: the caret says the rest */
 #panel .ask textarea { height: 100%; min-height: 0; padding-bottom: 58px; background: none; border-radius: 18px; outline: none; scrollbar-width: none; }
 .deal { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; width: 140px; height: 44px; padding: 0; border-radius: 22px; overflow: hidden; background: var(--ink); color: var(--paper); font-weight: 650; }
 .deal:not(:disabled):hover { background: var(--ink) !important; }
@@ -135,7 +140,7 @@ h2, h3 { margin: 0 0 8px; font-size: 15px; line-height: 20px; font-weight: 650; 
 }
 @keyframes loose { 30% { transform: translateY(-5px) rotate(-7deg) scale(0.96, 1.08); } 65% { transform: translateY(1px) scale(1.08, 0.88); } }
 /* at work: the arrow flies off, and the ball comes to hop along the word */
-.deal[aria-busy="true"] { cursor: default; }
+.deal[aria-busy="true"] { cursor: default; opacity: 1; color: var(--paper); }
 .deal[aria-busy="true"] svg { transform: translateY(-34px); opacity: 0; margin-right: -26px; }
 .deal[aria-busy="true"] .word { translate: 0 5px; }
 .pleased svg { opacity: 0; transform: translateY(30px); margin-right: -26px; }
@@ -305,7 +310,6 @@ details section:first-of-type { margin-top: 0; }
 @media (max-width: 760px) {
   body { --low: max(8px, env(safe-area-inset-bottom)); }
   body:not(.compact) #panel { top: 48dvh; left: 0; right: 0; bottom: 0; width: auto; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); border-radius: 24px 24px 0 0; }
-  body:not(.compact, .gliding, .bare) #view { bottom: calc(52dvh - 24px); } /* on under the panel’s round corners, and no further */
   #dock, .compact #dock { left: 8px; right: 8px; bottom: calc(52dvh + 8px); gap: 12px; }
   .compact #dock { bottom: calc(var(--low) + 158px); }
   #side { display: contents; }
@@ -331,7 +335,7 @@ details section:first-of-type { margin-top: 0; }
   .compact .size { top: 12px; right: 14px; }
   .glyphs { margin-inline: -16px; padding-inline: 16px; }
   #joke { font-size: 22px; line-height: 28px; }
-  body:not(.compact) #making::after { bottom: 68px; } /* the picture goes on under the panel’s round corners */
+  body:not(.compact) #making::after { bottom: calc(52dvh + 44px); } /* the picture goes on under the panel */
   body:not(.compact) #panel .ask textarea { padding: 7px 160px 7px 16px; }
   #panel textarea { font-size: 20px; line-height: 24px; }
   .grid button { font-size: 14px; }

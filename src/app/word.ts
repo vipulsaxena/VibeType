@@ -6,6 +6,7 @@ import { anyColor, COLORS, inflates, isFoil, isFur, isTuft, traitsOf, type Style
 import { PRINT_COLORS, PRINT_IDS, type PrintId } from "../materials/prints";
 import { isSurface } from "../materials/surface";
 import { expose } from "../studio/weather";
+import { rowsOf } from "../scene/words";
 import { rng } from "../scene/random";
 import { RATIOS, type Scene } from "../scene/state";
 import { withOurLetters } from "../type/alphabet";
@@ -44,7 +45,7 @@ export class Word {
   constructor(private stage: Pick<Stage, "word" | "frame"> & { refresh?: () => void; swell?: Swell; away?: number }, private scene: () => Scene, private manual: boolean) {}
 
   private has(c: string) { return !!(this.given.data as unknown as { glyphs: Record<string, unknown> }).glyphs[c]; }
-  private lines() { return this.scene().text.split("\n").map((l) => [...l.trimEnd()]).filter((l) => l.some((c) => c.trim())); }
+  private lines() { return rowsOf(this.scene().text).map((l) => [...l.trimEnd()]).filter((l) => l.some((c) => c.trim())); }
   letters() { return this.lines().flat().filter((c) => c.trim() && this.has(c)); }
   all() { return this.letters().map((_, i) => this.resolved(i)); }
 

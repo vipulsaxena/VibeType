@@ -327,7 +327,11 @@ const tests = {
     await press(page, "Undo"); await press(page, "Undo");
     await is(true); await is(false); // or the end of this is taken for the end of what comes next
     assert.deepEqual([await down(page, "One material"), await down(page, "Bubble")], ["true", "true"]);
-    await page.fill("textarea", "i"); await is(true); await is(false); // new words, too
+    // new words, too. Generate rests from the first key, and the picture starts once the hand does
+    const typed = await page.evaluate(() => { const t = document.querySelector("textarea"); t.value = "i"; t.dispatchEvent(new Event("input", { bubbles: true })); return [document.querySelector(".deal").disabled, document.body.classList.contains("making")]; });
+    assert.deepEqual(typed, [true, false]);
+    await is(true); await is(false);
+    assert.equal(await page.evaluate(() => document.querySelector(".deal").disabled), false);
     await page.fill("textarea", "");
     await page.waitForFunction(() => document.querySelector(".deal").disabled && document.querySelector(".deal").getAttribute("aria-label") === "Generate"); // it may still be clearing the table
     assert.deepEqual(trouble, []);
@@ -382,12 +386,12 @@ const tests = {
   async "fills the window, without a frame"(open) {
     const { page } = await open(scene({}));
     const box = () => page.evaluate(() => { const r = document.querySelector("#stage").getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; });
-    assert.deepEqual(await box(), [0, 0, 400, 168]);
+    assert.deepEqual(await box(), [0, 0, 400, 300]);
     await page.setViewportSize({ width: 320, height: 600 });
     await page.waitForFunction(() => document.querySelector("#stage").getBoundingClientRect().width === 320);
     const [x, y, , h] = await box();
     assert.deepEqual([x, y], [0, 0]);
-    assert.ok(h >= await page.evaluate(() => document.querySelector("#panel").getBoundingClientRect().top), "no gap above the panel");
+    assert.equal(h, 600, "the picture goes on under the panel, which lets a little of it through");
   },
   async "shows thirds to compose by, and the picture through them"(open) {
     const { page } = await open(scene({}));

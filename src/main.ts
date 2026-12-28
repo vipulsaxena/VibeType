@@ -31,8 +31,11 @@ const OTHER = new Set<keyof Scene>(["mix", "over", "tone", "print", "set", "back
 let turning = false, floated = scene().hover > 0;
 const waiting: (() => void)[] = []; // for the letters on stage to be the ones the scene asks for
 let wait = 0, broke = false, stale = false; // stale: the letters on stage are not yet what the scene says
+const REST = 900; // ms without a key: the person has stopped typing
+let typing = false; // new words, and the hand has not come to rest: nothing is made yet
 const rebuild = async () => {
   const now = scene();
+  typing = false;
   try { await word.rebuild(); broke = false; } catch (e) {
     console.error(e);
     broke = true;
@@ -48,12 +51,11 @@ const rebuild = async () => {
 store.onChange = (keys) => {
   if (manual && keys.includes("moment")) stage.blow(scene().moment);
   if (store.selected !== null && store.selected >= word.letters().length) store.selected = null;
-  clearTimeout(wait);
   const other = keys.some((k) => OTHER.has(k));
   if (keys.includes("ratio")) { stage.turnInto(); stage.showCrop(); stage.resize(); stage.surround(); }
   const loosened = floated !== (floated = scene().hover > 0); // letters that press against each other let go, or meet again
   let done: Promise<void> | undefined;
-  if (loosened) { stage.surround(); if (manual) done = rebuild(); else { stale = true; wait = window.setTimeout(rebuild, 90); } }
+  if (loosened) { stage.surround(); if (manual) done = rebuild(); else { stale = true; clearTimeout(wait); wait = window.setTimeout(rebuild, 90); } }
   else if (keys.every((k) => AIR.has(k))) stage.blow();
   else if (keys.every((k) => AROUND.has(k))) { if (other) stage.turnInto(); stage.surround(); }
   else if (keys.every((k) => LIGHT.has(k))) { if (other) stage.turnInto(); stage.light(); }
@@ -65,8 +67,9 @@ store.onChange = (keys) => {
       if (keys.length === 1 && keys[0] === "puff") word.follow();
       if (keys.length === 1 && keys[0] === "traits") { word.tune(); stage.refresh(); }
       // new words get a clear table, once the hand has come to rest
-      const words = keys.includes("text") && word.letters().length > 0;
-      wait = window.setTimeout(words ? () => making(() => void rebuild()) : rebuild, words ? 650 : 90);
+      typing = (typing || keys.includes("text")) && word.letters().length > 0;
+      clearTimeout(wait);
+      wait = window.setTimeout(typing ? () => { typing = false; making(() => void rebuild()); } : rebuild, typing ? REST : 90);
     }
   }
   store.onSync();
@@ -96,7 +99,7 @@ const clearing = async (start: () => void) => {
 };
 /** Another picture, in one material or in a mix. The words stay, once the person has written them. Chance picks the hand; the hand itself is saved. */
 const generate = (mixed: boolean) => {
-  if (dealing || working || film.rolling || !word.letters().length) return;
+  if (dealing || typing || working || film.rolling || !word.letters().length) return;
   store.select(null);
   const seed = chance(), { text } = scene(), words = ours(text) ? { text: newWords(seed, text) } : {};
   making(() => void store.set({ ...deal(seed, scene(), mixed), ...words }));
@@ -115,6 +118,7 @@ const panel = buildPanel($("#panel"), {
   link: output.linkable ? () => void output.copyLink() : null,
   brief: () => void output.copyBrief(),
   undo: () => store.undo(),
+  waiting: () => typing,
   undoable: () => store.undoable,
   redo: () => store.redo(),
   redoable: () => store.redoable,

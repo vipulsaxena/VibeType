@@ -14,3 +14,19 @@ export function newWords(seed: number, now: string) {
   const left = WORDS.filter((w) => w !== now);
   return left[Math.floor(rng(seed, 0, 140) * left.length)];
 }
+
+/** As many characters as a picture holds with every letter large, and every device keeps up with. Longer texts in old links stay whole. */
+export const MOST = 24;
+const WIDE = 12; // characters in a row
+/** The rows of letters: a long line goes on in the next one, between words. What the person wrote is left as it is. */
+export function rowsOf(text: string): string[] {
+  return text.split("\n").flatMap((line) => {
+    if ([...line.trimEnd()].length <= WIDE) return [line];
+    const rows: string[] = [];
+    for (const word of line.trim().split(/\s+/)) {
+      const more = `${rows.at(-1)} ${word}`;
+      if (rows.length && [...more].length <= WIDE) rows[rows.length - 1] = more; else rows.push(word);
+    }
+    return rows;
+  });
+}
