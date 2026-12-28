@@ -315,10 +315,11 @@ const tests = {
     await press(page, "Generate"); await is(true); await is(false);
     assert.notEqual(await saved(), one);
     await press(page, "Undo"); await press(page, "Undo");
+    await is(true); await is(false); // or the end of this is taken for the end of what comes next
     assert.deepEqual([await down(page, "One material"), await down(page, "Bubble")], ["true", "true"]);
     await page.fill("textarea", "i"); await is(true); await is(false); // new words, too
     await page.fill("textarea", "");
-    assert.equal(await (await find(page, "Generate")).evaluate((b) => b.disabled), true);
+    await page.waitForFunction(() => document.querySelector(".deal").disabled && document.querySelector(".deal").getAttribute("aria-label") === "Generate"); // it may still be clearing the table
     assert.deepEqual(trouble, []);
   },
   async "lets the letters float, and rests when they stand still"(open) {
