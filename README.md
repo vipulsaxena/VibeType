@@ -199,7 +199,7 @@ Needs Node 22.19 or newer (`.node-version`), and a browser with WebGL 2.
 
 ## Hosting
 
-Static files on Cloudflare Workers, configured in `wrangler.jsonc`, with response headers in `public/_headers`. The strict content policy there means fonts and scripts have to ship with the site.
+Static files on Cloudflare Workers, configured in `wrangler.jsonc`, with response headers in `public/_headers`. The strict content policy there means fonts and scripts have to ship with the site. A missing file is answered with a 404 and nothing is cached for long: right after a publish a new file can be missing for a moment, and a browser must not keep that. Browsers ask whether a file has changed, and download it only then.
 
 - **From GitHub:** the Worker `vibetype` is connected to `main`, with build command `npm run build` and deploy command `npx wrangler deploy`. So far a merge has not started a build by itself: check in the Cloudflare dashboard, and start it there if needed.
 - **From your computer:** `npm run deploy`. It asks you to sign in the first time.
