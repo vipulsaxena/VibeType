@@ -7,8 +7,8 @@ import { rng } from "../scene/random";
  * Materials that are one body with a surface of its own: cast, cut, moulded or knitted. Each describes how high its surface is
  * at a point, and which colour it has there. Everything is worked out from the place in the letter, so there are no seams.
  */
-export type SurfaceId = "prism" | "frosted" | "jelly" | "glitter" | "nacre" | "holo" | "soft" | "clay" | "sponge" | "knit";
-export const SURFACES: SurfaceId[] = ["prism", "frosted", "jelly", "glitter", "nacre", "holo", "soft", "clay", "sponge", "knit"];
+export type SurfaceId = "prism" | "jelly" | "glitter" | "nacre" | "clay" | "sponge" | "knit";
+export const SURFACES: SurfaceId[] = ["prism", "jelly", "glitter", "nacre", "clay", "sponge", "knit"];
 export const isSurface = (s: string): s is SurfaceId => (SURFACES as string[]).includes(s);
 
 const HEAD = /* glsl */ `
@@ -63,19 +63,6 @@ const LOOKS: Record<SurfaceId, Look> = {
     totalDiffuse *= 1.0 - 0.42 * fold;
     totalDiffuse *= 1.0 - 0.52 * rim;`,
   },
-  // sand-blasted, with the colour gathering at the foot
-  frosted: {
-    mat: { color: "#ffffff", roughness: 0.62, transmission: 0.3, thickness: 0.3, ior: 1.3, specularIntensity: 0.45, envMapIntensity: 0.9, sheen: 0.4, sheenRoughness: 0.5, sheenColor: "#ffffff" },
-    relief: "float relief(vec3 p) { return 0.00016 * sNoise(p * 420.0); }",
-    color: `
-    float at = (vP.y - uLowest) / (uHighest - uLowest);
-    float down = smoothstep(0.98, 0.2, (at - 0.5) / uSize + 0.5);
-    vec3 pale = mix(vec3(0.8, 0.79, 0.8), uTone, 0.1);
-    c = mix(pale, uTone, down * min(1.0, uMuch));
-    c = mix(c, c * c * 1.06, (1.0 - facing) * 0.55 * down);
-    c = mix(c, vec3(0.95), 0.28 * smoothstep(0.35, 0.0, facing) * (1.0 - down));`,
-    through: "totalDiffuse += c * 0.13;",
-  },
   // soft fruit gum: light inside it, sugar in and on it
   jelly: {
     mat: { color: "#ffffff", roughness: 0.2, transmission: 0.5, thickness: 0.4, ior: 1.38, specularIntensity: 0.8, envMapIntensity: 1, clearcoat: 0.75, clearcoatRoughness: 0.16 },
@@ -115,21 +102,6 @@ const LOOKS: Record<SurfaceId, Look> = {
     float t = facing * 1.55 + dot(vO.xy, vec2(0.35, 0.5)) * 0.7 + vP.y * 0.55 + 0.4 * sNoise(vP * 4.2);
     vec3 pale = 0.6 + 0.44 * film(t);
     c = uTone * vec3(1.02, 0.97, 1.03) * mix(vec3(0.93), pale, 0.42 + 0.34 * smoothstep(1.0, 0.45, facing));`,
-  },
-  // foil with a rainbow pressed into it
-  holo: {
-    mat: { color: "#ffffff", metalness: 0.82, roughness: 0.13, envMapIntensity: 1.55, clearcoat: 1, clearcoatRoughness: 0.03 },
-    color: `
-    float t = facing * 1.25 + dot(vO.xy, vec2(0.45, 0.7)) * 0.75 + vP.x * 0.4 + 0.22 * sNoise(vP * 3.5);
-    vec3 hue = film(t);
-    c = mix(uTone, mix(vec3(0.42, 0.78, 0.95), vec3(0.98, 0.62, 0.9), smoothstep(0.25, 0.75, hue.r)), 0.62 * smoothstep(0.2, 0.8, hue.b * 0.5 + hue.g * 0.5));
-    c = mix(c, uTone * 0.8, 0.25);`,
-  },
-  // vinyl that feels like skin
-  soft: {
-    mat: { color: "#ffffff", roughness: 0.48, specularIntensity: 0.45, envMapIntensity: 0.9, sheen: 0.55, sheenRoughness: 0.45, sheenColor: "#ffffff" },
-    relief: "float relief(vec3 p) { return 0.00012 * sNoise(p * 380.0); }",
-    color: "c = mix(uTone, uTone * uTone, 0.22 * (1.0 - facing));",
   },
   // pressed by hand: dents, smears and the lines of a thumb
   clay: {
@@ -208,7 +180,7 @@ ${look.relief ? `{
   normal = normalize(normalMatrix * normalize(o - g)) * (gl_FrontFacing ? 1.0 : -1.0);
 }` : ""}`)
       .replace("#include <transmission_fragment>", `#include <transmission_fragment>\n{ ${look.through ?? ""} }`)
-      .replace("#include <opaque_fragment>", mat.transmission || id === "prism" || id === "frosted" || id === "jelly" ? `
+      .replace("#include <opaque_fragment>", mat.transmission || id === "prism" || id === "jelly" ? `
 #ifndef USE_TRANSMISSION
 { // saved without a backdrop
   float shine = max(totalSpecular.r, max(totalSpecular.g, totalSpecular.b));
@@ -272,7 +244,7 @@ export function surfaceLetter(id: SurfaceId, geo: THREE.BufferGeometry, tint: st
   if (!geo.boundingBox) geo.computeBoundingBox();
   const { min, max } = geo.boundingBox!, mat = surfaceMaterial(id, tint, min.y, max.y), body = new THREE.Mesh(geo, mat), group = new THREE.Group();
   const own = mat.userData.own as { uSize: { value: number }; uMuch: { value: number } };
-  const clear = id === "prism" || id === "frosted" || id === "jelly";
+  const clear = id === "prism" || id === "jelly";
   body.castShadow = true; body.receiveShadow = !clear;
   if (clear) { body.layers.set(FX_LAYER); if (id === "prism") body.userData.clear = true; }
   group.add(body);
@@ -296,7 +268,7 @@ export function surfaceLetter(id: SurfaceId, geo: THREE.BufferGeometry, tint: st
 
 /** How each body is made: flat faced and this thick, or inflated (undefined). */
 export const SLABS: Partial<Record<SurfaceId, { grow: number; thick: number; round: number; bevel?: number; rough?: number }>> = {
-  prism: { grow: 0.04, thick: 0.115, round: 0.022, bevel: 0.05 }, glitter: { grow: 0.038, thick: 0.1, round: 0.046 }, frosted: { grow: 0.046, thick: 0.115, round: 0.075 },
+  prism: { grow: 0.04, thick: 0.115, round: 0.022, bevel: 0.05 }, glitter: { grow: 0.038, thick: 0.1, round: 0.046 },
   jelly: { grow: 0.046, thick: 0.115, round: 0.06 }, clay: { grow: 0.048, thick: 0.115, round: 0.062, rough: 0.02 }, sponge: { grow: 0.05, thick: 0.115, round: 0.078, rough: 0.003 },
 };
 /** Uneven, as things made by hand are. */

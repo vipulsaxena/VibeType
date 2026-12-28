@@ -2,7 +2,7 @@
 
 The same studio, drawn by Unity 6. Panel, Generate, letters, elements, places, weather, floating, pictures and videos are all there, and a picture looks the same with either engine. The switch is under Fine-tune, Render engine. Without the finished engine in `public/unity` it is hidden.
 
-**Status (December 2026):** built and seen running with Unity 6000.7.1f1 on a Mac, in Chrome. 54 scenes, one for every material, print, element, place and weather, and 149 random ones from Generate were drawn by both engines and compared: on average no more than about 1 step of 255 apart. Not tried yet: the GitHub workflow with this version, phones, Safari and Firefox.
+**Status (December 2026):** built and seen running with Unity 6000.7.1f1 on a Mac, in Chrome. 54 scenes, one for every material, element, place and weather, and 149 random ones from Generate were drawn by both engines and compared: on average no more than about 1 step of 255 apart. Not tried yet: the GitHub workflow with this version, phones, Safari and Firefox.
 
 ## Build it
 

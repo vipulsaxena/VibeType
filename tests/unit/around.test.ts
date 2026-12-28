@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { AIR, setWind } from "../../src/materials/wind";
 import { STYLE_IDS } from "../../src/materials/styles";
-import { decode, DEFAULT, ELEMENT_IDS, elementsOf, encode, MATCH, MOTION_IDS, SPOT_IDS, type Scene } from "../../src/scene/state";
+import { decode, DEFAULT, ELEMENT_IDS, elementsOf, encode, MATCH, MOTION_IDS, type Scene } from "../../src/scene/state";
 import { countOf, Course, HIDE, whereabouts, type Room } from "../../src/studio/air";
 
 const scene = (o: Partial<Scene>): Scene => ({ ...DEFAULT, ...o });
@@ -16,8 +16,8 @@ describe("what floats around the word", () => {
     expect(elementsOf(scene({ mix: ["fur"], around: "petals" }))).toEqual(["petals"]);
   });
   it("a link cannot ask for something unknown or push a dial too far", () => {
-    expect(link({ around: "lava", aroundMotion: "explode", aroundColor: "url(x)", aroundSize: 99, aroundSpeed: -3 }))
-      .toMatchObject({ around: "match", aroundMotion: "drift", aroundColor: "", aroundSize: 2, aroundSpeed: 0 });
+    expect(link({ around: "lava", aroundMotion: "explode", aroundSize: 99, aroundSpeed: -3 }))
+      .toMatchObject({ around: "match", aroundMotion: "float", aroundSize: 2, aroundSpeed: 0 });
   });
   it("a link from before keeps still pieces still", () => {
     const { aroundSpeed: _, ...old } = DEFAULT;
@@ -35,16 +35,17 @@ describe("how they move", () => {
       for (const { at } of all(scene({ aroundMotion, wind }), gone)) if (Math.abs(at.x) < room.x && Math.abs(at.y) < room.y) expect(at.z).toBeLessThanOrEqual(HIDE + 1e-6);
     }
   });
-  it("gather where they are asked to, and still never in front", () => {
-    setWind(0, 0); AIR.uTime.value = 0;
-    const S = (...aroundAt: Scene["aroundAt"]) => scene({ aroundAt, wind: 0 });
-    for (const [spot, ok] of [["left", (p: THREE.Vector3) => p.x < 0], ["right", (p) => p.x > 0], ["top", (p) => p.y > 0], ["bottom", (p) => p.y < 0], ["behind", (p) => p.z <= HIDE + 1e-6]] as [Scene["aroundAt"][number], (p: THREE.Vector3) => boolean][])
-      for (const { at } of all(S(spot), 9)) expect(ok(at), spot).toBe(true);
-    for (const spot of SPOT_IDS) for (const aroundMotion of MOTION_IDS) for (const { at } of all({ ...S(spot), aroundMotion }, 41))
-      if (Math.abs(at.x) < room.x && Math.abs(at.y) < room.y) expect(at.z).toBeLessThanOrEqual(HIDE + 1e-6);
-    const both = all(S("left", "right"), 9);
-    expect(both.some((p) => p.at.x < 0) && both.some((p) => p.at.x > 0)).toBe(true);
-    expect(link({ aroundAt: ["top", "moon", "top"] }).aroundAt).toEqual(["top"]);
+  it("float: they keep their places and go around the word together, so slowly that only patience sees it", () => {
+    setWind(0, 0);
+    const S = scene({ aroundMotion: "float", wind: 0 }), turn = (p: THREE.Vector3) => Math.atan2(p.y, p.x), ways: number[] = [];
+    for (let n = 0; n < 150; n++) {
+      const at = (t: number) => whereabouts(S, room, n, t, 1, new THREE.Vector3()).at.clone();
+      expect(at(8).distanceTo(at(7)), "in a second").toBeLessThan(0.08);
+      const by = Math.atan2(Math.sin(turn(at(27)) - turn(at(7))), Math.cos(turn(at(27)) - turn(at(7))));
+      expect(by, "all of them the same way round").toBeLessThan(0);
+      ways.push(at(27).distanceTo(at(7)));
+    }
+    expect(ways.sort((a, b) => a - b)[75], "and in the end they do travel").toBeGreaterThan(0.3);
   });
   it("more intensity is more pieces", () => {
     const n = [0, 0.1, 0.45, 0.75, 1].map(countOf);
@@ -62,13 +63,13 @@ describe("how they move", () => {
       });
     }
   });
-  it("really travel: none of the motions is a wobble on the spot", () => {
+  it("fall and rise really travel: neither is a wobble on the spot", () => {
     setWind(0, 0);
     const TEN = 5; // ten seconds on the clock, in still air
-    for (const aroundMotion of MOTION_IDS) for (const aroundAt of [[], ["ring"], ["behind"], ["left"]] as Scene["aroundAt"][]) {
-      const S = scene({ aroundMotion, aroundAt, wind: 0 });
+    for (const aroundMotion of ["fall", "rise"] as const) {
+      const S = scene({ aroundMotion, wind: 0 });
       const gone = Array.from({ length: 150 }, (_, n) => { let far = 0; const from = whereabouts(S, room, n, 7, 1, new THREE.Vector3()).at; for (let t = 0; t <= TEN; t += 0.25) far = Math.max(far, whereabouts(S, room, n, 7 + t, 1, new THREE.Vector3()).at.distanceTo(from)); return far; });
-      expect(gone.sort((a, b) => a - b)[75], `${aroundMotion} ${aroundAt}`).toBeGreaterThan(0.2);
+      expect(gone.sort((a, b) => a - b)[75], aroundMotion).toBeGreaterThan(0.2);
     }
   });
   it("fall from the top to the bottom, and somewhere else the next time", () => {

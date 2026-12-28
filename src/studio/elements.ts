@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { linkGeometry } from "../materials/chain";
 import { FX_LAYER } from "../materials/fur";
-import { pieceColors, pieceGeometry, pieceMaterial, MIXED, yarn } from "../materials/pack";
+import { sprinkleColors, sprinkleGeometry, sprinkleMaterial, MIXED, yarn } from "../materials/pack";
 import { COLORS, makeMaterial } from "../materials/styles";
 import type { ElementId } from "../scene/state";
 import { rng } from "../scene/random";
@@ -92,26 +92,6 @@ function feather() {
   return solid(pos, col, index);
 }
 
-/** A pom-pom: a dense ball of single cut threads. */
-function pompom() {
-  const pos: number[] = [], col: number[] = [], index: number[] = [], n = 1500, d = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), way = new THREE.Vector3();
-  for (let i = 0; i < n; i++) {
-    const y = 1 - (2 * (i + 0.5)) / n, t = i * 2.399963, s = Math.sqrt(1 - y * y);
-    d.set(Math.cos(t) * s, y, Math.sin(t) * s);
-    way.set(rng(4, i, 1) - 0.5, rng(4, i, 2) - 0.5, rng(4, i, 3) - 0.5).multiplyScalar(0.5).add(d).normalize();
-    a.set(rng(4, i, 5) - 0.5, rng(4, i, 6) - 0.5, rng(4, i, 7) - 0.5).cross(d).normalize(); b.crossVectors(d, a);
-    const long = 0.047 * (0.9 + 0.16 * rng(4, i, 4)), w = 0.0017, from = pos.length / 3;
-    for (const [h, c] of [[0.35, 0.35], [0.75, 0.8], [1, 1.1]]) for (let k = 0; k < 3; k++) {
-      const f = (k / 3) * Math.PI * 2, r = w * (h === 1 ? 0.75 : 1);
-      pos.push(way.x * long * h + (a.x * Math.cos(f) + b.x * Math.sin(f)) * r, way.y * long * h + (a.y * Math.cos(f) + b.y * Math.sin(f)) * r, way.z * long * h + (a.z * Math.cos(f) + b.z * Math.sin(f)) * r);
-      col.push(c, c, c);
-    }
-    for (const l of [0, 3]) for (let k = 0; k < 3; k++) { const p = from + l + k, q = from + l + ((k + 1) % 3); index.push(p, q, p + 3, q, q + 3, p + 3); }
-    index.push(from + 6, from + 7, from + 8);
-  }
-  return solid(pos, col, index);
-}
-
 /** A ball of yarn, wound a few times over in different directions. */
 function ball() {
   const parts: THREE.BufferGeometry[] = [new THREE.SphereGeometry(0.041, 20, 14)];
@@ -151,11 +131,7 @@ const SHAPES = {
   pearl: once("pearl", () => new THREE.SphereGeometry(0.0135, 28, 20)),
   heart: once("heart", () => foil(heart, 0.026)),
   star: once("star", () => foil(star, 0.022)),
-  // a strip and a disc of foil, both a little curled
-  strip: once("strip", () => sheet(10, 3, (u, v, p) => { const a = (u - 0.5) * 1.7; p.set(Math.sin(a) * 0.036, (v - 0.5) * 0.026, (Math.cos(a) - 0.85) * 0.036); return 1; })),
-  disc: once("disc", () => sheet(6, 40, (u, v, p) => { const a = v * Math.PI * 2, r = u * 0.024; p.set(Math.cos(a) * r, Math.sin(a) * r, (Math.cos(a) * r) ** 2 * 9); return 1; })),
   feather: once("feather", feather),
-  pompom: once("pompom", pompom),
   yarn: once("yarn", ball),
   button: once("button", button),
   coin: once("coin", coin),
@@ -200,20 +176,14 @@ export const ELEMENTS: Record<ElementId, Kind[]> = {
   balloons: [
     { geo: SHAPES.heart, mat: () => makeMaterial("balloon", "#ffffff"), colors: COLORS.balloon, size: 1.25, share: 0.5, nature: SOFT },
     { geo: SHAPES.star, mat: () => makeMaterial("balloon", "#ffffff"), colors: COLORS.balloon, size: 1.25, share: 0.5, nature: SOFT }],
-  confetti: [SHAPES.strip, SHAPES.disc].map((geo) => ({ geo, mat: physical({ roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.05, side: THREE.DoubleSide }), colors: ["#ffc814", "#f2a9e6", "#2f62f0", "#ff5a1f", "#fbfbf9", "#141416"], size: 1, share: 0.5, nature: { ...LIGHT, turn: 1.3, weight: 0.8 } })),
   bubbles: [{ geo: SHAPES.ball, mat: soap, colors: ["#ffffff"], size: 1.5, share: 1, nature: { swing: 0.35, turn: 0.1, wobble: 0.6, weight: 0.45 }, clear: true }],
   feathers: [{ geo: SHAPES.feather, mat: cloth, colors: COLORS.fur, size: 1.05, share: 1, nature: LIGHT }],
-  pompoms: [{ geo: SHAPES.pompom, mat: cloth, colors: COLORS.plush, size: 1.05, share: 1, nature: SOFT }],
   yarn: [
     { geo: SHAPES.yarn, mat: physical({ roughness: 0.95, specularIntensity: 0.2, sheen: 1, sheenRoughness: 0.45 }), colors: COLORS.yarn, size: 1.15, share: 0.6, nature: { ...HEAVY, turn: 0.7 } },
     { geo: SHAPES.button, mat: physical({ roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.15 }), colors: COLORS.yarn, size: 0.85, share: 0.4, nature: HEAVY }],
-  cereal: [
-    { geo: () => pieceGeometry("cereal"), mat: () => pieceMaterial("cereal"), colors: pieceColors("cereal", MIXED), size: 1.05, share: 0.72, nature: HEAVY },
-    { geo: SHAPES.ball, mat: physical({ roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.03, sheen: 0.3 }), colors: ["#fdfbf4"], size: 0.62, share: 0.28, nature: { swing: 0, turn: 0.3, wobble: 1, weight: 1.2 } }],
   sprinkles: [
-    { geo: () => pieceGeometry("sprinkles"), mat: () => pieceMaterial("sprinkles"), colors: pieceColors("sprinkles", MIXED), size: 1.5, share: 0.72, nature: HEAVY },
+    { geo: sprinkleGeometry, mat: sprinkleMaterial, colors: sprinkleColors(MIXED), size: 1.5, share: 0.72, nature: HEAVY },
     { geo: SHAPES.pearl, mat: physical({ roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1, iridescence: 0.6, iridescenceIOR: 1.6 }), colors: ["#fff6ee", "#ffd9e6", "#fff0c9"], size: 1, share: 0.28, nature: HEAVY }],
-  ice: [{ geo: () => pieceGeometry("crystal"), mat: () => pieceMaterial("crystal"), colors: pieceColors("crystal", MIXED), size: 1.05, share: 1, nature: { ...HEAVY, turn: 0.7 } }],
   gold: [
     { geo: () => linkGeometry().geo, mat: () => makeMaterial("chain", "#ffffff"), colors: COLORS.chain, size: 0.56, share: 0.5, nature: HEAVY },
     { geo: SHAPES.coin, mat: () => makeMaterial("chain", "#ffffff"), colors: COLORS.chain, size: 1, share: 0.5, nature: { ...HEAVY, turn: 1.4 } }],

@@ -8,7 +8,7 @@ import { AIR, WIND_GLSL } from "./wind";
  * Long fur as real strands: every hair is a curved, tapered ribbon that turns to face the camera.
  * Hairs are grouped into locks. A lock shares a direction and its tips draw together, a few strays ignore it.
  */
-export type StrandOptions = { /** hairs to have ready, for the densest */ count: number; length: number; width: number; clump: number; comb: number; color: string; seed: number; /** how wide a lock is */ lock?: number; /** a shimmer of pale colours over it */ opal?: boolean; /** how far single hairs go their own way */ wild?: number };
+export type StrandOptions = { /** hairs to have ready, for the densest */ count: number; length: number; width: number; clump: number; comb: number; color: string; seed: number; /** how wide a lock is */ lock?: number; /** how far single hairs go their own way */ wild?: number };
 
 const CURVE = WIND_GLSL + /* glsl */ `
 attribute vec3 aRoot, aMid, aTip, aNormal;
@@ -164,7 +164,8 @@ export function strandLetter(geo: THREE.BufferGeometry, opt: StrandOptions, room
   const warm = hsl.h < 0.17 || hsl.h > 0.9;
   const uniforms = {
     ...AIR,
-    uOpal: { value: opt.opal ? 1 : 0 }, uWidth: { value: opt.width }, uGrow: { value: 1 },
+    uOpal: { value: 0 }, // a shimmer no material has any more. It stays in the shader until Unity is next built, whose engine holds this very text
+    uWidth: { value: opt.width }, uGrow: { value: 1 },
     uRoot: { value: shade(warm ? -0.03 : 0, 1, hsl.l * 0.26) }, uBody: { value: base }, uTip: { value: shade(warm ? 0.02 : 0, 1, hsl.l + (1 - hsl.l) * 0.18) },
   };
   const bend = (s: THREE.WebGLProgramParametersWithUniforms) => { Object.assign(s.uniforms, uniforms); s.vertexShader = CURVE + s.vertexShader.replace("#include <begin_vertex>", "strand();\nvec3 transformed = strandPos;"); };

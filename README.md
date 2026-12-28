@@ -49,17 +49,17 @@ In a browser both draw through WebGL 2, so Unity does not make the picture bette
 
 ## What it does
 
-- **25 materials** in four families:
+- **16 materials** in four families:
 
   | Family | Materials |
   | --- | --- |
-  | Shiny | Chrome, hologram foil, pearl, foil balloon, printed balloon (checks, grid, clear with dots, gloss, stripes), bubble letters, chain |
-  | Clear | Iridescent glass with air bubbles, glass, frosted, sugared jelly, glitter resin, ice crystal |
-  | Soft | Fur, plush, yarn, knit, chenille, opal fur, moss with dew |
-  | Solid | Soft-touch vinyl, clay with fingerprints, sponge, cereal, sprinkles |
+  | Shiny | Chrome, pearl, foil balloon, bubble letters |
+  | Clear | Iridescent glass with air bubbles, glass, sugared jelly, glitter resin |
+  | Soft | Fur, moss with dew, knit, yarn |
+  | Solid | Clay with fingerprints, sponge, sprinkles, chain |
 - **Small at first:** the studio opens with the text, Generate and the camera. More opens every control and Less closes them: panel and picture travel together. Tap the picture to see nothing else, and tap again to get the small studio back
 - **Words to start with:** other playful ones on every visit and with every Generate, until you write your own
-- **Generate,** beside the text, makes another picture of the same words: materials, the size of their stitches, links and flakes, how the letters lean, a colour tone (every colour, warm, cool, related, pastel or deep), the place and its colour, light, weather, and what floats around. The place, the tone and the elements are never the same twice in a row, and the colour of the place is picked so the letters stand out from it. What you decided stays: the words, format, wind, still or floating, one material or a mix, and a camera you moved. Undo brings the last one back. While letters are made the table is cleared, soft lights drift over it, and it types something silly. New words get the same
+- **Generate,** beside the text, makes another picture of the same words: materials, the size of their stitches, links and flakes, how the letters lean, a colour tone (every colour, warm, cool, related, pastel or deep), the place and its filter, light, weather, and what floats around. The place, the tone and the elements are never the same twice in a row, and the filter is picked so the letters stand out from it. What you decided stays: the words, format, wind, still or floating, one material or a mix, and a camera you moved. Undo brings the last one back. While letters are made the table is cleared, soft lights drift over it, and it types something silly. New words get the same
 - **Text:** up to 24 characters, so the letters stay large. A long line breaks between words. Stop typing for a moment and the picture starts by itself
 - **Still or floating letters,** with an intensity. They keep floating in a video, and stop where you pause them
 - **Mixing:** one material for the word, one for a single letter (choose it at the top of the panel), or Mix, where you put several together
@@ -67,17 +67,15 @@ In a browser both draw through WebGL 2, so Unity does not make the picture bette
 
   | Material | Dials |
   | --- | --- |
-  | Balloon, printed balloon, bubble, chrome, hologram, pearl, soft touch, glass | Inflate: from slack and wrinkled to bursting |
+  | Balloon, bubble, chrome, pearl, glass | Inflate: from slack and wrinkled to bursting |
   | Fur | Length and density of the fur |
-  | Plush | Length and density of the pile |
   | Yarn | Thickness, and how tightly it is wound |
   | Chain | Size and thickness of the links |
-  | Cereal, sprinkles, crystal | Size of the pieces, and how many |
-  | Moss, chenille, opal fur | Length and density |
+  | Sprinkles | Size of the pieces, and how many |
+  | Moss | Length and density |
   | Iridescent, jelly, glitter, sponge | Size and number of bubbles, sugar, flakes or pores |
   | Knit | Size and depth of the stitches |
   | Clay | Dents and fingerprints |
-  | Frosted | Fade, and depth of colour |
 
 - **Weather,** at any strength. It reaches every material and place, and follows the air:
 
@@ -89,10 +87,10 @@ In a browser both draw through WebGL 2, so Unity does not make the picture bette
   | Snow | Settles on what faces up |
   | Night | Moonlight, a cratered moon, stars and fireflies. |
 
-- **Around the word:** 13 kinds of small things that float there. Match picks what suits each material (droplets for chrome, feathers for fur, petals or anything else if you choose it yourself). They drift across the picture, fall from top to bottom, rise or circle the word, with dials for intensity (from none to about 150 pieces), size, speed and spin. They gather everywhere, or in any combination of a ring, behind, corners, above, below, left and right. They never pass in front of a letter
+- **Around the word:** nothing, or 9 kinds of small things that float there, in their own colours. Match picks what suits each material (droplets for chrome, feathers for fur, petals or anything else if you choose it yourself). They float (each keeps its place while all of them go around the word, very slowly), rise, or fall from top to bottom, with dials for intensity (up to about 150 pieces), size, speed and spin. They never pass in front of a letter
 - **Letters touch the way things do.** They never run into each other. What holds air presses against its neighbour, flattens there and bulges around it; everything else keeps the same small gap
 - **Layouts:** puzzle (letters lean and close up against each other), stack, press (letters squeezed into a block), arc, wave and scatter. Letters grow taller when the format has room
-- **5 places,** each with its best colour and light, open to any other colour, and one tap back to its own:
+- **5 places,** each with its best colour and light:
 
   | Place | How it joins the letters |
   | --- | --- |
@@ -102,6 +100,8 @@ In a browser both draw through WebGL 2, so Unity does not make the picture bette
   | Water | Mirrors the word |
   | Meadow | Letters stand in the grass, which bends in the same wind |
 
+- **9 filters** lie over the place, never over the letters: Natural, Golden, Rose, Dusk, Ice, Mint, Faded, Mono and Noir, with a dial for strength. They lean the colours a place has instead of painting over them, and stay on when the place changes
+- **Links from before still open.** A material that is no longer here opens as the closest one there is, and a background colour somebody picked is kept
 - **Air:** wind in any direction moves everything loose. Pause at the instant you like and save that
 - **Light:** studio, dramatic, neon or daylight, turned all the way around the letters by a knob, also behind them. Metal and glass reflect it
 - **Camera:** its controls lie on the picture, as on a phone. Drag to turn, two fingers or Move to pan, pinch or scroll to zoom, with thirds to compose by. Lens in mm, aperture in f-stops, focus nearer or further

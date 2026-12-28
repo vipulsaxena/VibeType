@@ -9,12 +9,12 @@ import { createServer } from "vite";
 const out = new URL("Assets/Resources/", import.meta.url), HANDS = 4; // how many pages draw at the same time
 const site = await createServer({ server: { port: 4197, hmr: false }, logLevel: "error" });
 await site.listen();
-const { STYLE_IDS } = await site.ssrLoadModule("/src/materials/styles.ts"), { PRINT_IDS } = await site.ssrLoadModule("/src/materials/prints.ts"), { ELEMENTS } = await site.ssrLoadModule("/src/studio/elements.ts");
+const { STYLE_IDS } = await site.ssrLoadModule("/src/materials/styles.ts"), { ELEMENTS } = await site.ssrLoadModule("/src/studio/elements.ts");
 
 // ── What to draw: enough to meet every shader once ──
 const scenes = [
-  ...STYLE_IDS.map((id) => ({ mix: [id], floating: 0 })), ...PRINT_IDS.map((print) => ({ mix: ["print"], print })),
-  ...Object.keys(ELEMENTS).map((around) => ({ mix: ["soft"], around, floating: 0.3 })),
+  ...STYLE_IDS.map((id) => ({ mix: [id], floating: 0 })),
+  ...Object.keys(ELEMENTS).map((around) => ({ mix: ["clay"], around, floating: 0.3 })),
   ...["plain", "wall", "sky", "water", "meadow"].map((set) => ({ mix: ["glass"], set, floating: 0 })),
   ...["sun", "mist", "rain", "snow", "night"].map((weather) => ({ mix: ["chrome"], weather, lightning: 1, floating: 0 })),
 ];
@@ -172,14 +172,16 @@ for (const [key, code] of [...found].sort(([a], [b]) => (a < b ? -1 : 1))) {
   if (!same.has(whole)) { const id = same.size, made = forUnity(code, id); files.push([`S${id}.shader`, made.text]); same.set(whole, made.program); }
   programs[key] = same.get(whole);
 }
-// everything the engine is made from, as one sum: it stands beside the finished engine, and tells whether that is still the right one
-const sum = createHash("sha256").update(JSON.stringify([files, programs]));
-for (const f of ["Scripts/Studio.cs", "Plugins/Bridge.jslib", "Editor/WebBuild.cs"]) sum.update(readFileSync(new URL(`Assets/${f}`, import.meta.url)));
-const now = sum.digest("hex");
+// What the engine is made from, as sums that stand beside the finished engine: first its own code, then a line for every shader.
+// It is still the right one while it holds every shader the studio needs, unchanged. A shader nobody needs any more does no harm.
+const own = createHash("sha256"), brief = (v) => createHash("sha256").update(v).digest("hex").slice(0, 24);
+for (const f of ["Scripts/Studio.cs", "Plugins/Bridge.jslib", "Editor/WebBuild.cs"]) own.update(readFileSync(new URL(`Assets/${f}`, import.meta.url)));
+const texts = new Map(files.map(([name, text]) => [name, text.replace(/^Shader "[^"]*"/, "")]));
+const sums = [own.digest("hex"), ...Object.entries(programs).map(([key, { id, ...how }]) => `${brief(texts.get(`S${id}.shader`) + JSON.stringify(how))} ${key}`)];
 if (process.argv.includes("--check")) {
-  const at = new URL("../public/unity/page/Build/VibeType.sum.txt", import.meta.url), built = existsSync(at) ? readFileSync(at, "utf8").trim() : "";
-  if (built !== now) { console.error("The Unity engine is older than the materials it draws. Run npm run build:unity on a computer with Unity, and commit public/unity."); process.exit(1); }
-  console.log("The Unity engine is up to date");
+  const at = new URL("../public/unity/page/Build/VibeType.sum.txt", import.meta.url), built = new Set(existsSync(at) ? readFileSync(at, "utf8").trim().split("\n") : []), lacks = sums.filter((s) => !built.has(s));
+  if (lacks.length) { console.error(`The Unity engine is older than the materials it draws. Run npm run build:unity on a computer with Unity, and commit public/unity. It lacks:\n${lacks.join("\n")}`); process.exit(1); }
+  console.log(`The Unity engine is up to date: it holds all ${sums.length - 1} shaders the studio needs`);
   process.exit();
 }
 mkdirSync(out, { recursive: true });
@@ -187,6 +189,6 @@ for (const f of readdirSync(out)) if (/^S\d+\.shader/.test(f)) rmSync(new URL(f,
 for (const [name, text] of files) writeFileSync(new URL(name, out), text);
 mkdirSync(new URL("build/", import.meta.url), { recursive: true });
 writeFileSync(new URL("build/VibeType.programs.json", import.meta.url), JSON.stringify(programs));
-writeFileSync(new URL("build/VibeType.sum.txt", import.meta.url), now + "\n");
+writeFileSync(new URL("build/VibeType.sum.txt", import.meta.url), sums.join("\n") + "\n");
 console.log(`${same.size} shaders for ${found.size} kinds of thing`);
 process.exit();

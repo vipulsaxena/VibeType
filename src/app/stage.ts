@@ -237,7 +237,7 @@ export class Stage {
 
   /** The pieces around the word: made anew only when they are other pieces, otherwise just put in their place. */
   surround() {
-    const S = this.scene(), { air, span } = this, id = [this.version, S.around, S.aroundColor, S.floating, S.aroundAt, S.set, S.ratio, S.seed, S.tint, S.mix].join("|");
+    const S = this.scene(), { air, span } = this, id = [this.version, S.around, S.floating, S.set, S.ratio, S.seed, S.mix].join("|");
     if (id !== this.airId) {
       this.airId = id;
       clearGroup(air);

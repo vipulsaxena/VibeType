@@ -183,8 +183,6 @@ header .size { margin-right: -12px; }
 #joke { position: absolute; z-index: 1; left: var(--cx, 50%); top: var(--cy, 50%); width: min(420px, 74vw); margin: 0; translate: -50% -50%; text-align: center; text-wrap: balance; font-size: 28px; line-height: 34px; font-weight: 650; letter-spacing: -0.025em; }
 #joke span { display: inline-block; }
 #joke i { font-style: normal; }
-.spots { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 4px; margin: 8px 0; }
-.spots button { padding: 0 2px; font-size: 14px; }
 .grid + .grid, .grid + .cards { margin-top: 8px; }
 .hint { margin: 0; }
 output, .hint { color: var(--ink-2); font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -199,8 +197,8 @@ button, .file {
 }
 button:active:not(:disabled) { transform: scale(0.97); }
 button:disabled { color: var(--ink-2); opacity: 0.5; cursor: default; }
-@media (hover: hover) { button:not(:disabled, .chip, .text, .tile):hover, .file:hover { background: var(--line); } }
-button[aria-pressed="true"]:not(.chip, .tile) { background: var(--ink) !important; color: var(--paper); }
+@media (hover: hover) { button:not(:disabled, .text, .tile):hover, .file:hover { background: var(--line); } }
+button[aria-pressed="true"]:not(.tile) { background: var(--ink) !important; color: var(--paper); }
 button.glyph { flex: none; min-width: 44px; padding: 0 8px; }
 /* the letters, to edit one: one row, however long the text is */
 .glyphs { display: flex; gap: 8px; margin: -4px -20px 16px; padding: 4px 20px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
@@ -228,28 +226,24 @@ button.text { background: none; padding: 0; font-size: 14px; }
 .tile img { display: block; width: 56px; height: 56px; object-fit: contain; pointer-events: none; transition: transform var(--fast); }
 @media (hover: hover) { .tile:not(:disabled):hover img { transform: scale(1.08); } }
 .tile[aria-pressed="true"] { color: var(--ink); }
-.tile[aria-pressed="true"], .chip[aria-pressed="true"], .swatch.on { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
-.chips { display: flex; justify-content: space-between; }
+.tile[aria-pressed="true"], .swatch.on { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
 /* places are wide: one row of them, from edge to edge. The one that is cut off says there is more */
 .places { position: relative; display: flex; gap: 8px; margin: 0 -20px; padding: 4px 20px 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding: 20px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .places .tile { flex: none; width: 132px; padding: 0 0 10px; gap: 8px; overflow: hidden; scroll-snap-align: start; }
 .places .tile img { width: 100%; height: 148px; object-fit: cover; }
 .grid + .cards { margin-top: 8px; }
+/* filters: the place itself, seen through each of them */
+.looks { display: flex; gap: 8px; margin: 0 -20px; padding: 4px 20px 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-padding: 20px; scrollbar-width: none; }
+.looks .tile { flex: none; width: 68px; padding: 0 0 8px; gap: 6px; overflow: hidden; }
+.looks i { display: block; width: 100%; height: 64px; }
+.looks img { width: 100%; height: 100%; object-fit: cover; }
+.looks i:not(.plain) img { filter: grayscale(1) brightness(1.08); mix-blend-mode: multiply; }
+.looks i { isolation: isolate; }
+.none svg { width: 56px; height: 56px; fill: none; stroke: var(--ink-2); stroke-width: 1.5; stroke-linecap: round; }
 .line + .grid { margin-top: 8px; }
-.line + .chips { margin-top: 4px; }
 .grid + .dial { margin-top: 4px; }
-.chip, .swatch { position: relative; flex: none; width: 36px; height: 36px; min-height: 36px; padding: 0; border: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(128 128 128 / 0.45); }
-.chip::after { content: ""; position: absolute; inset: -4px; }
+.swatch { position: relative; flex: none; width: 36px; height: 36px; min-height: 36px; padding: 0; border: 0; border-radius: 50%; box-shadow: inset 0 0 0 1px rgb(128 128 128 / 0.45); }
 /* a print is chosen by a piece of it */
-.prints { gap: 7px; }
-.prints .chip { width: 32px; height: 32px; min-height: 32px; }
-.prints .chip::after { inset: -6px -3px; }
-.print-checks { background: conic-gradient(#0c0c0d 25%, #fbfbf9 0 50%, #0c0c0d 0 75%, #fbfbf9 0) 50% / 16px 16px; }
-.print-grid { background: linear-gradient(#ee4a2c 1.5px, transparent 0) 0 6px / 10px 10px, linear-gradient(90deg, #ee4a2c 1.5px, transparent 0) 6px 0 / 10px 10px #ffc814; }
-.print-dots { background: radial-gradient(circle at 30% 32%, #ff5a1f 4px, transparent 4.5px), radial-gradient(circle at 70% 42%, #2f62f0 4px, transparent 4.5px), radial-gradient(circle at 42% 74%, #1f8f4e 4px, transparent 4.5px) #f5c3ee; }
-.print-gloss { background: radial-gradient(circle at 34% 28%, #fff 2px, transparent 5px) #0c0c0d; }
-.print-stripes { background: repeating-linear-gradient(135deg, #2f62f0 0 5px, #fbfbf9 5px 10px); }
-.print-assorted { background: conic-gradient(#0c0c0d 25%, #ffc814 0 50%, #2f62f0 0 75%, #f2a9e6 0); }
 .swatch { appearance: none; background: none; cursor: pointer; overflow: visible; }
 .swatch::-webkit-color-swatch-wrapper { padding: 0; }
 .swatch::-webkit-color-swatch { border: 0; border-radius: 50%; }
@@ -344,7 +338,7 @@ details section:first-of-type { margin-top: 0; }
   body:not(.compact) #panel .ask textarea { padding: 7px 160px 7px 16px; }
   #panel textarea { font-size: 20px; line-height: 24px; }
   .grid button { font-size: 14px; }
-  .places { margin: 0 -16px; padding-inline: 16px; scroll-padding: 16px; }
+  .places, .looks { margin: 0 -16px; padding-inline: 16px; scroll-padding: 16px; }
 }
 @media (max-width: 380px) { #zoomed { display: none; } }
 @media (max-width: 760px) and (max-height: 520px) { #zoom { visibility: hidden; } } /* no room beside the rail: two fingers do it */

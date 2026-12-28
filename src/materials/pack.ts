@@ -1,106 +1,37 @@
 import * as THREE from "three";
 import type { Font } from "three/examples/jsm/loaders/FontLoader.js";
 import { centreLines } from "./chain";
-import { furLetter, FX_LAYER } from "./fur";
-import { roomFor, type Room } from "../type/inflate";
+import { furLetter } from "./fur";
+import { roomFor } from "../type/inflate";
 import { rng } from "../scene/random";
 
-/** Letters built out of things: pieces packed over the form, or yarn wound around every stroke. */
-export type PieceId = "cereal" | "sprinkles" | "crystal";
+/** Letters built out of things: sprinkles packed over the form, or yarn wound around every stroke. */
+const ASSORTED = ["#ff5c8a", "#ffd23d", "#4cc3e8", "#ffffff", "#7ed06a", "#ff8a3c"];
 
-const mixes: Record<PieceId, string[]> = {
-  cereal: ["#e8432e", "#f59a1b", "#f7cf2e", "#6fb63a", "#8b4fc4", "#e85d9b"],
-  sprinkles: ["#ff5c8a", "#ffd23d", "#4cc3e8", "#ffffff", "#7ed06a", "#ff8a3c"],
-  crystal: ["#d9f0ff", "#9fd3f7", "#f4fbff", "#74b9ec"],
-};
-
-const noise = (x: number, y: number, z: number) =>
-  Math.sin(x * 3.1 + 1.3 * Math.sin(y * 2.3)) * Math.sin(y * 2.7 + 1.1 * Math.sin(z * 3.3)) * Math.sin(z * 2.9 + Math.sin(x * 1.9));
-
-/** Crumb surface: toasted, pitted grain for the cereal. */
-let crumb: THREE.DataTexture | null = null;
-function crumbMap() {
-  if (crumb) return crumb;
-  const n = 128, d = new Uint8Array(n * n * 4), h = new Float32Array(n * n).fill(0.6);
-  for (let k = 0; k < 900; k++) {
-    const x = rng(1, k, 1) * n, y = rng(1, k, 2) * n, r = 1.5 + rng(1, k, 3) * 4, up = rng(1, k, 4) > 0.45 ? 0.3 : -0.4;
-    for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) {
-      const w = 1 - Math.hypot(i, j) / r;
-      if (w > 0) h[((x + i + n) % n | 0) + ((y + j + n) % n | 0) * n] += up * w * 0.5;
-    }
-  }
-  h.forEach((v, i) => { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = Math.max(0, Math.min(255, v * 200)); d[i * 4 + 3] = 255; });
-  crumb = new THREE.DataTexture(d, n, n);
-  crumb.wrapS = crumb.wrapT = THREE.RepeatWrapping;
-  crumb.repeat.set(4, 1.5);
-  crumb.magFilter = THREE.LinearFilter; crumb.minFilter = THREE.LinearMipmapLinearFilter; crumb.generateMipmaps = true;
-  crumb.needsUpdate = true;
-  return crumb;
+let sprinkle: THREE.BufferGeometry | null = null;
+export function sprinkleGeometry() {
+  if (!sprinkle) { sprinkle = new THREE.CapsuleGeometry(0.0085, 0.034, 6, 12).rotateZ(Math.PI / 2); sprinkle.userData.cached = true; }
+  return sprinkle;
 }
-
-const geos = new Map<PieceId, THREE.BufferGeometry>();
-export function pieceGeometry(id: PieceId) {
-  let g = geos.get(id);
-  if (g) return g;
-  if (id === "cereal") {
-    g = new THREE.TorusGeometry(0.027, 0.0158, 20, 40);
-    const p = g.attributes.position, v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      v.multiplyScalar(1 + 0.05 * noise(v.x * 80, v.y * 80, v.z * 80) + 0.035 * noise(v.x * 25 + 2, v.y * 25, v.z * 25));
-      p.setXYZ(i, v.x, v.y, v.z * 0.92);
-    }
-    g.computeVertexNormals();
-  } else if (id === "sprinkles") {
-    g = new THREE.CapsuleGeometry(0.0085, 0.034, 6, 12).rotateZ(Math.PI / 2);
-  } else {
-    // six-sided shard with a cut tip, faceted
-    g = new THREE.CylinderGeometry(0.0, 0.021, 0.035, 6, 1).translate(0, 0.075, 0);
-    const body = new THREE.CylinderGeometry(0.021, 0.015, 0.075, 6, 1, true).translate(0, 0.02, 0);
-    const parts = [g.toNonIndexed(), body.toNonIndexed()];
-    g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(parts.flatMap((q) => [...q.attributes.position.array])), 3));
-    g.computeVertexNormals();
-    g.rotateX(Math.PI / 2); // grows along +z
-  }
-  g.userData.cached = true;
-  geos.set(id, g);
-  return g;
-}
-
-export function pieceMaterial(id: PieceId): THREE.MeshPhysicalMaterial {
-  if (id === "cereal") return new THREE.MeshPhysicalMaterial({
-    color: "#ffffff", roughness: 0.62, bumpMap: crumbMap(), bumpScale: 1.6, sheen: 0.3, sheenRoughness: 0.6,
-    clearcoat: 0.25, clearcoatRoughness: 0.45,
-  });
-  if (id === "sprinkles") return new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.2 });
-  return new THREE.MeshPhysicalMaterial({
-    color: "#ffffff", roughness: 0.05, transmission: 0.72, thickness: 0.12, ior: 1.45, dispersion: 4,
-    specularIntensity: 1, envMapIntensity: 1.7, flatShading: true,
-  });
-}
+export const sprinkleMaterial = () => new THREE.MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.2 });
 
 /** One picked colour gives a family of close shades; "mixed" keeps the full assortment. */
-export function pieceColors(id: PieceId, color: string): THREE.Color[] {
-  return color === MIXED ? mixes[id].map((c) => new THREE.Color(c)) : shades(color);
+export function sprinkleColors(color: string): THREE.Color[] {
+  return color === MIXED ? ASSORTED.map((c) => new THREE.Color(c)) : shades(color);
 }
 /** A family of close shades. */
-export function shades(color: string): THREE.Color[] {
+function shades(color: string): THREE.Color[] {
   const hsl = { h: 0, s: 0, l: 0 };
   new THREE.Color(color).getHSL(hsl);
   return [-0.1, -0.04, 0, 0.05, 0.1].map((d) => new THREE.Color().setHSL((hsl.h + d * 0.2 + 1) % 1, hsl.s, Math.max(0.03, Math.min(0.95, hsl.l + d))));
 }
 export const MIXED = "#fefefe";
 
-const PACK: Record<PieceId, { gap: number; tilt: number; layers: number; size: number; long: number; least: number }> = {
-  cereal: { gap: 0.049, tilt: 0.75, layers: 2, size: 0.12, long: 0.036, least: 0.72 },
-  sprinkles: { gap: 0.0175, tilt: 0.3, layers: 2, size: 0.1, long: 0, least: 1 },
-  crystal: { gap: 0.03, tilt: 0.75, layers: 1, size: 0.45, long: 0.093, least: 0.22 },
-};
+const PACK = { gap: 0.0175, tilt: 0.3, layers: 2, size: 0.1 };
 
 /** Drop pieces onto the form at random, refusing any spot too close to an earlier one. */
-export function packedLetter(geo: THREE.BufferGeometry, id: PieceId, color: string, seed: number, room: Room | null = null, big = 1): THREE.Group {
-  const { tilt, layers, size, least } = PACK[id], gap = PACK[id].gap * big, long = PACK[id].long * big;
+export function packedLetter(geo: THREE.BufferGeometry, color: string, seed: number, big = 1): THREE.Group {
+  const { tilt, layers, size } = PACK, gap = PACK.gap * big;
   const P = geo.attributes.position.array, N = geo.attributes.normal.array;
   const tris = P.length / 9, cum = new Float64Array(tris);
   let area = 0;
@@ -137,23 +68,17 @@ export function packedLetter(geo: THREE.BufferGeometry, id: PieceId, color: stri
       n.set(N[o], N[o + 1], N[o + 2]).normalize();
       q.setFromUnitVectors(z, n);
       q.multiply(new THREE.Quaternion().setFromEuler(e.set((rnd() - 0.5) * 2 * tilt, (rnd() - 0.5) * 2 * tilt, rnd() * 6.28)));
-      let s = 1 + (rnd() - 0.5) * 2 * size;
-      if (room && long) {
-        // a shard points along its own axis, a loop spreads out from the surface
-        const d = id === "crystal" ? z.clone().applyQuaternion(q) : n;
-        s = Math.max(least, Math.min(s, room.reach(p.x, p.y, d.x, d.y) / long));
-      }
-      mats.push(new THREE.Matrix4().compose(p.clone().addScaledVector(n, layer * big * (id === "cereal" ? 0.02 : 0.009)), q, one.setScalar(s * big)));
+      const s = 1 + (rnd() - 0.5) * 2 * size;
+      mats.push(new THREE.Matrix4().compose(p.clone().addScaledVector(n, layer * big * 0.009), q, one.setScalar(s * big)));
     }
   }
-  const pal = pieceColors(id, color);
+  const pal = sprinkleColors(color);
   const core = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
-    color: id === "crystal" ? pal[1].clone().multiplyScalar(0.55) : pal[0].clone().lerp(pal[Math.min(2, pal.length - 1)], 0.5).multiplyScalar(0.35), roughness: 0.8,
+    color: pal[0].clone().lerp(pal[Math.min(2, pal.length - 1)], 0.5).multiplyScalar(0.35), roughness: 0.8,
   }));
-  const mesh = new THREE.InstancedMesh(pieceGeometry(id), pieceMaterial(id), mats.length);
+  const mesh = new THREE.InstancedMesh(sprinkleGeometry(), sprinkleMaterial(), mats.length);
   mats.forEach((m, i) => { mesh.setMatrixAt(i, m); mesh.setColorAt(i, pal[Math.floor(rng(seed, i, 9) * pal.length)]); });
   mesh.castShadow = mesh.receiveShadow = core.castShadow = core.receiveShadow = true;
-  if (id === "crystal") mesh.layers.set(FX_LAYER);
   const group = new THREE.Group();
   group.add(core, mesh);
   // pieces landed in random order, so leaving out the last ones thins them evenly. A new size is shown at once and packed anew after

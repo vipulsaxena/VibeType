@@ -1,8 +1,8 @@
 import { ENGINES, type Engine, type EngineId } from "../app/engine";
 import { COLORS, FAMILIES, inflates, STYLE_IDS, TONE_IDS, TRAITS, traitsOf, TRUE_COLOR, type StyleId, type ToneId, type Trait } from "../materials/styles";
 import { MIXED } from "../materials/pack";
-import { PRINT_IDS, type PrintId } from "../materials/prints";
-import { BACKDROPS, ELEMENT_IDS, elementsOf, mixFrom, mixWith, PLACES, SOME, RATIOS, useMaterial, usePlace, type ElementId, type Layout, type LightId, type MotionId, type Scene, type SetId, type SpotId, type WeatherId } from "../scene/state";
+import { FILTER_IDS, filtered, STRENGTH, type FilterId } from "../scene/filter";
+import { ELEMENT_IDS, elementsOf, mixFrom, mixWith, PLACES, SOME, RATIOS, useFilter, useMaterial, usePlace, type ElementId, type Layout, type LightId, type MotionId, type Scene, type SetId, type WeatherId } from "../scene/state";
 import { MOST, ours } from "../scene/words";
 import { calm, mention } from "../app/dom";
 import { countOf } from "../studio/air";
@@ -12,23 +12,22 @@ const PICTURES = import.meta.glob<string>("./materials/*.webp", { eager: true, i
 const SETS: Record<SetId, string> = { plain: "Plain", wall: "Wall", sky: "Sky", water: "Water", meadow: "Meadow" };
 
 export const STYLE_NAMES: Record<StyleId, string> = {
-  fur: "Fur", plush: "Plush", balloon: "Balloon", chrome: "Chrome", glass: "Glass", bubble: "Bubble", chain: "Chain",
-  cereal: "Cereal", yarn: "Yarn", sprinkles: "Sprinkles", crystal: "Crystal", print: "Printed",
-  prism: "Iridescent", frosted: "Frosted", jelly: "Jelly", glitter: "Glitter", nacre: "Pearl", holo: "Hologram", soft: "Soft touch", clay: "Clay", sponge: "Sponge",
-  knit: "Knit", moss: "Moss", chenille: "Chenille", opal: "Opal fur",
+  fur: "Fur", balloon: "Balloon", chrome: "Chrome", glass: "Glass", bubble: "Bubble", chain: "Chain",
+  yarn: "Yarn", sprinkles: "Sprinkles",
+  prism: "Iridescent", jelly: "Jelly", glitter: "Glitter", nacre: "Pearl", clay: "Clay", sponge: "Sponge",
+  knit: "Knit", moss: "Moss",
 };
-const PRINTS: Record<PrintId, string> = { checks: "Checks", grid: "Grid", dots: "Clear with dots", gloss: "Gloss", stripes: "Stripes" };
+const FILTERS: Record<FilterId, string> = { natural: "Natural", golden: "Golden", rose: "Rose", dusk: "Dusk", ice: "Ice", mint: "Mint", faded: "Faded", mono: "Mono", noir: "Noir" };
 const TONES: Record<ToneId, string> = { any: "Every", warm: "Warm", cool: "Cool", close: "Related", pastel: "Pastel", deep: "Deep" };
 const FINISH: Record<LookId, string> = { clean: "Clean", editorial: "Editorial", film: "Film" };
 const LAYOUTS: Record<Layout, string> = { fit: "Puzzle", stack: "Stack", press: "Press", arc: "Arc", wave: "Wave", scatter: "Scatter" };
 export const LIGHTS: Record<LightId, string> = { softbox: "Studio", strips: "Dramatic", gels: "Neon", daylight: "Daylight" };
 
 const ELEMENT_NAMES: Record<ElementId, string> = {
-  droplets: "Droplets", marbles: "Marbles", balloons: "Balloons", confetti: "Confetti", bubbles: "Bubbles", feathers: "Feathers", pompoms: "Pom-poms",
-  yarn: "Yarn", cereal: "Cereal", sprinkles: "Sprinkles", ice: "Ice", gold: "Gold", petals: "Petals",
+  droplets: "Droplets", marbles: "Marbles", balloons: "Balloons", bubbles: "Bubbles", feathers: "Feathers",
+  yarn: "Yarn", sprinkles: "Sprinkles", gold: "Gold", petals: "Petals",
 };
-const MOTIONS: Record<MotionId, string> = { drift: "Drift", fall: "Fall", rise: "Rise", circle: "Circle" };
-const SPOTS: Record<SpotId, string> = { ring: "Ring", behind: "Behind", corners: "Corners", top: "Above", bottom: "Below", left: "Left", right: "Right" };
+const MOTIONS: Record<MotionId, string> = { float: "Float", rise: "Rise", fall: "Fall" };
 const WEATHER: Record<WeatherId, string> = { clear: "Clear", sun: "Sunny", mist: "Fog", rain: "Rain", snow: "Snow", night: "Night" };
 const CLOUD = "M7 15.5a3.5 3.5 0 0 1 .4-7 5 5 0 0 1 9.5 1.2A3 3 0 0 1 17 15.5z";
 /** Drawn with one line, like the marks on a barometer. */
@@ -43,7 +42,7 @@ export type Hooks = {
   set: (patch: Partial<Scene>) => void;
   selected: () => number | null;
   select: (i: number | null) => void;
-  resolved: (i: number) => { char: string; style: StyleId; color: string; print?: PrintId };
+  resolved: (i: number) => { char: string; style: StyleId; color: string };
   count: () => number;
   font: (f: File) => void;
   /** Leave the place out of saved pictures. */
@@ -130,7 +129,7 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
     [...glyphs.children].forEach((b, i) => b.setAttribute("aria-pressed", String(h.selected() === i)));
   });
   into.append(glyphs);
-  const patchLetter = (p: { style?: StyleId; color?: string; print?: PrintId }) => {
+  const patchLetter = (p: { style?: StyleId; color?: string }) => {
     const i = h.selected(); if (i === null) return;
     h.set({ over: { ...h.get().over, [i]: { ...h.get().over[i], ...p } } });
   };
@@ -195,15 +194,7 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
     whole.hidden = i === null;
     if (h.count()) hint.textContent = i !== null ? `“${h.resolved(i).char}” in ${STYLE_NAMES[h.resolved(i).style].toLowerCase()}` : mixing() ? "Tap to add or take away" : ""; // a card says its own name
   });
-  // ── What is on a printed balloon
-  const print = el("output"), onNow = () => { const i = h.selected(); return i !== null ? h.resolved(i).print : h.get().print; };
-  c.follow(() => { const p = onNow(); print.textContent = !p ? "" : p === "assorted" ? "One of each" : PRINTS[p]; });
-  const prints = c.when(el("div", { className: "line prints" }, [el("span", { textContent: "Print" }), print, ...(["assorted", ...PRINT_IDS] as const).map((id) => {
-    const b = c.press(btn("", () => (h.selected() === null ? h.set({ print: id }) : id !== "assorted" && patchLetter({ print: id })), `chip print-${id}`), () => onNow() === id);
-    b.title = id === "assorted" ? "One of each" : PRINTS[id]; b.setAttribute("aria-label", b.title);
-    return id === "assorted" ? c.when(b, () => h.selected() === null) : b;
-  })]), () => { const i = h.selected(); return i !== null ? h.resolved(i).style === "print" : uses("print"); });
-  section("Material", [...(h.only ? [] : [how, families]), el("div", { className: "cards" }, mats), prints,
+  section("Material", [...(h.only ? [] : [how, families]), el("div", { className: "cards" }, mats),
     c.when(c.dial("Inflate", "puff", 0, 1.6, 0.02, (v) => `${Math.round((v / 1.6) * 100)}%`), () => uses(...STYLE_IDS.filter(inflates))),
     // what holds no air has dials of its own
     ...(Object.entries(TRAITS) as [StyleId, [Trait, Trait]][]).flatMap(([id, both]) => both.map(({ name, min, max }, k) => c.when(c.slider(name, () => traitsOf(id, h.get().traits)[k], (v) => {
@@ -224,51 +215,34 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
 
   // ── What floats around the word, and how it moves
   if (!h.only) {
-    const own = el("input", { type: "color", className: "swatch", id: "around-colour" }), said = el("output"), what = el("output");
-    own.oninput = () => h.set({ aroundColor: own.value });
-    const natural = btn("Use natural", () => h.set({ aroundColor: "" }), "text");
+    const what = el("output");
     const pick = (id: ElementId | "match") => () => h.set({ around: id, ...(h.get().floating ? {} : { floating: SOME }) }); // choosing some asks for some
     const pictureOf = () => PICTURES[`./materials/around-${elementsOf(h.get())[0]}.webp`];
     const match = card("around-droplets", "Match", pick("match")), face = match.querySelector("img")!;
     c.follow(() => {
       const S = h.get(), names = elementsOf(S).map((id) => ELEMENT_NAMES[id]);
-      own.value = S.aroundColor || "#ffffff"; own.classList.toggle("many", !S.aroundColor);
-      said.textContent = S.aroundColor ? S.aroundColor.toUpperCase() : "Natural"; natural.hidden = !S.aroundColor;
-      what.textContent = !S.floating ? "None" : S.around !== "match" ? "" : names.length > 2 ? "One for each material" : names.join(" and ");
+      what.textContent = !S.floating ? "" : S.around !== "match" ? "" : names.length > 2 ? "One for each material" : names.join(" and ");
       if (S.around === "match" && face.getAttribute("src") !== pictureOf()) face.src = pictureOf();
     });
     const some = () => h.get().floating > 0, about = (b: HTMLButtonElement, name: string) => { b.setAttribute("aria-label", `${name} around the word`); return b; };
+    const none = btn("", () => h.set({ floating: 0 }), "tile none");
+    none.innerHTML = '<svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="17"/><path d="M16 40 40 16"/></svg><span>None</span>';
     chapter("Elements");
     section("Material", [
       el("div", { className: "cards" }, [
+        c.press(about(none, "Nothing"), () => !some()),
         c.press(about(match, "Match"), () => some() && h.get().around === "match"),
         ...ELEMENT_IDS.map((id) => c.press(about(card(`around-${id}`, ELEMENT_NAMES[id], pick(id)), ELEMENT_NAMES[id]), () => some() && h.get().around === id))]),
-      c.dial("Intensity", "floating", 0, 1, 0.05, (v) => (v ? String(countOf(v)) : "None")),
+      c.when(c.dial("Intensity", "floating", 0.05, 1, 0.05, (v) => String(countOf(v))), some),
       c.when(c.dial("Size", "aroundSize", 0.5, 2, 0.05), some),
     ], [what]);
-    c.when(section("Colour tone", [el("div", { className: "line" }, [el("label", { textContent: "Colour", htmlFor: "around-colour" }), said, natural, own])]), some);
-    // where they gather: any of these together. None of them means everywhere
-    c.when(section("Position", [el("div", { className: "spots", role: "group", ariaLabel: "Where they gather" }, [
-      c.press(btn("Everywhere", () => h.set({ aroundAt: [] })), () => !h.get().aroundAt.length),
-      ...(Object.keys(SPOTS) as SpotId[]).map((id) => c.press(btn(SPOTS[id], () => { const at = h.get().aroundAt; h.set({ aroundAt: at.includes(id) ? at.filter((s) => s !== id) : [...at, id] }); }), () => h.get().aroundAt.includes(id)))])]), some);
-    c.when(section("Animation", [c.when(c.choice(MOTIONS, "aroundMotion", 4), () => h.get().aroundSpeed > 0),
+    c.when(section("Animation", [c.when(c.choice(MOTIONS, "aroundMotion", 3), () => h.get().aroundSpeed > 0),
       c.dial("Speed", "aroundSpeed", 0, 2, 0.05, (v) => (v ? `${Math.round(v * 100)}%` : "Still")),
       c.when(c.dial("Spin", "aroundSpin", 0, 2, 0.05), () => h.get().aroundSpeed > 0)]), some);
   }
 
   // ── Scene: the place, and what light, air and weather do to it
   chapter("Scene");
-  const back = el("input", { type: "color", className: "swatch" });
-  back.setAttribute("aria-label", "Any other colour");
-  back.oninput = () => h.set({ backdrop: back.value });
-  c.follow(() => { back.value = h.get().backdrop; const own = !Object.values(BACKDROPS).includes(back.value); back.classList.toggle("on", own); back.classList.toggle("many", !own); });
-  // the way back to the colour this place looks best in
-  const tone = el("output"), usual = btn("Use default", () => h.set({ backdrop: PLACES[h.get().set].backdrop }), "text");
-  c.follow(() => {
-    const { backdrop, set } = h.get(), best = PLACES[set].backdrop;
-    tone.textContent = Object.entries(BACKDROPS).find(([, v]) => v === backdrop)?.[0] ?? (backdrop === best ? "Default" : backdrop.toUpperCase());
-    usual.hidden = backdrop === best;
-  });
   const places = el("div", { className: "places" }, (h.only?.places ?? (Object.keys(SETS) as SetId[])).map((id) => c.press(card(id, SETS[id], () => h.set(usePlace(id, h.get()))), () => h.get().set === id)));
   let at = ""; // the row goes to the place that is chosen, and stays where the hand leaves it
   c.follow(() => {
@@ -277,12 +251,23 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
     places.scrollTo({ left: tile.offsetLeft - (places.clientWidth - tile.offsetWidth) / 2, behavior: at && !calm() ? "smooth" : "auto" });
     at = set;
   });
-  section("Background", [places, el("div", { className: "line" }, [el("span", { textContent: "Colour" }), tone, usual]), el("div", { className: "chips" }, [...Object.entries(BACKDROPS).map(([name, value]) => {
-    const b = c.press(btn("", () => h.set({ backdrop: value }), "chip"), () => h.get().backdrop === value);
-    b.style.background = value; b.title = name;
-    b.setAttribute("aria-label", name);
+  // ── A filter lies over the place, never over the letters. Each tile shows this place through it
+  const named = el("output"), looks = el("div", { className: "looks", role: "group", ariaLabel: "Filter" }, FILTER_IDS.map((id) => {
+    const face = el("img", { alt: "", width: 64, height: 64 }), shade = el("i", {}, [face]);
+    const b = c.press(btn("", () => h.set(useFilter(id, h.get().filter === id ? h.get().filterAmount : STRENGTH, h.get())), "tile"), () => h.get().filter === id);
+    b.append(shade, el("span", { textContent: FILTERS[id] }));
+    c.follow(() => {
+      const { set } = h.get(), src = PICTURES[`./materials/empty-${set}.webp`]; // without letters: a filter does not reach them
+      if (face.getAttribute("src") !== src) face.src = src;
+      shade.style.background = filtered(PLACES[set].backdrop, id, STRENGTH);
+      shade.classList.toggle("plain", id === "natural");
+    });
     return b;
-  }), back])]);
+  }));
+  c.follow(() => { const { filter, backdrop } = h.get(); named.textContent = filter === "own" ? backdrop.toUpperCase() : ""; }); // a tile says its own name
+  const strength = c.slider("Strength", () => h.get().filterAmount, (v) => h.set(useFilter(h.get().filter as FilterId, v, h.get())), 0.1, 1, 0.05);
+  section("Background", [places]);
+  section("Filter", [looks, c.when(strength, () => !["natural", "own"].includes(h.get().filter))], [named]);
 
   // ── Light and air: both have a direction, so both are instruments you turn or push
   section("Light and air", [c.choice(LIGHTS, "light", 4), el("div", { className: "pair" }, [c.gauge("Light", (out) => c.knob(out)), c.gauge("Air", (out) => c.dish(out))])]);
@@ -309,7 +294,7 @@ export function buildPanel(root: HTMLElement, h: Hooks) {
   into = more;
   section("Arrangement", [c.choice(LAYOUTS, "layout", 3), c.dial("Tumble", "tumble", 0, 1.5, 0.05), c.dial("Spacing", "spacing", -0.15, 0.4, 0.01),
     row(btn("Shuffle", () => h.set({ seed: Math.floor(Math.random() * 1e6) })))]);
-  c.when(section("Shape", [c.dial("Creases", "folds", 0, 1, 0.05)]), () => uses("balloon", "print", "chrome") || h.get().layout === "press");
+  c.when(section("Shape", [c.dial("Creases", "folds", 0, 1, 0.05)]), () => uses("balloon", "chrome") || h.get().layout === "press");
   c.when(section("Fur", [c.dial("Fineness", "furDensity", 45, 170, 5, String),
     c.dial("Clumping", "furClump", 0, 1, 0.05), c.dial("Combed", "furComb", 0, 1.6, 0.05)]), () => uses("fur"));
   section("Camera", [c.dial("Lens", "lens", 24, 135, 1, (v) => `${v} mm`), c.dial("Aperture", "blur", 0, 1, 0.05, (v) => (v ? `f/${(1.2 / v).toFixed(1).replace(/\.0$/, "")}` : "Sharp")),

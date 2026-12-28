@@ -2,8 +2,7 @@ import * as THREE from "three";
 import { FontLoader, type Font } from "three/examples/jsm/loaders/FontLoader.js";
 import fredoka from "../fonts/fredoka-600.typeface.json";
 import { BODY, buildLetter, glyphWidth } from "../materials/letters";
-import { anyColor, COLORS, inflates, isFoil, isFur, isTuft, traitsOf, type StyleId } from "../materials/styles";
-import { PRINT_COLORS, PRINT_IDS, type PrintId } from "../materials/prints";
+import { anyColor, COLORS, inflates, isFoil, isTuft, traitsOf, type StyleId } from "../materials/styles";
 import { isSurface } from "../materials/surface";
 import { expose } from "../studio/weather";
 import { rowsOf } from "../scene/words";
@@ -17,14 +16,14 @@ import { $, fail, mended, phone, load, say } from "./dom";
 import { clearGroup, type Stage } from "./stage";
 import type { Swell } from "./swell";
 
-const packed = (s: StyleId) => s === "cereal" || s === "sprinkles" || s === "crystal" || s === "yarn";
+const packed = (s: StyleId) => s === "sprinkles" || s === "yarn";
 /** Simulated letters. Single balloons are kept by shape, a pressed block as one set. */
 type Foil = { geo: THREE.BufferGeometry; x: number; y: number; scale: number };
 type Placed = { obj: THREE.Object3D; row: number; w: number; gap: number };
 const GROW = 0.05;
 const ANOTHER = () => $<HTMLInputElement>("#font").click();
 /** What one letter is made of. */
-export type Letter = { char: string; style: StyleId; color: string; print?: PrintId };
+export type Letter = { char: string; style: StyleId; color: string };
 
 /** The letters on stage: works out what each one is, builds it, keeps it while it can be reused, and sets it in place. */
 export class Word {
@@ -84,16 +83,12 @@ export class Word {
     const n = S.mix.length, round = Math.floor(i / n);
     const deck = S.mix.map((id, k) => ({ id, r: rng(S.seed, k, 11 + round) })).sort((a, b) => a.r - b.r);
     const style = S.over[i]?.style ?? deck[i % n].id;
-    if (style === "print") {
-      const print = S.over[i]?.print ?? (S.print === "assorted" ? PRINT_IDS[(Math.floor(rng(S.seed, 0, 5) * PRINT_IDS.length) + i) % PRINT_IDS.length] : S.print);
-      return { char: this.letters()[i], style, print, color: S.over[i]?.color ?? (S.tint || PRINT_COLORS[print]) };
-    }
     const pal = COLORS[style];
     return { char: this.letters()[i], style, color: S.over[i]?.color ?? (S.tint || (S.free ? anyColor(style, S.seed, i, S.tone) : "") || pal[(Math.floor(rng(S.seed, 0, 3) * pal.length) + i) % pal.length]) };
   }
 
-  /** What a simulated letter depends on. Printed ones are fatter: a print needs room to be seen. */
-  private shape() { const S = this.scene(); return `${this.fontId}|${S.puff}|${S.folds}|${S.mix.includes("print")}`; }
+  /** What a simulated letter depends on. */
+  private shape() { const S = this.scene(); return `${this.fontId}|${S.puff}|${S.folds}`; }
 
   /** How far a letter sits from the shared baseline. */
   private middle(c: string) {
@@ -107,9 +102,9 @@ export class Word {
     const all = this.all();
     const base = this.shape();
     if (S.layout === "press") {
-      // hair and shards need room, so those letters are pressed as slimmer bodies. Glass shows no shading in a
+      // hair needs room, so those letters are pressed as slimmer bodies. Glass shows no shading in a
       // narrow slot, so it stays close to its own outline to be readable
-      const slim = (s: StyleId) => (s === "fur" ? -Math.min(0.045, this.hair() * 0.3) : s === "crystal" ? -0.045 : s === "glass" ? 0.015 : packed(s) || isTuft(s) ? -0.02 : s === "plush" ? -0.01 : 0.09);
+      const slim = (s: StyleId) => (s === "fur" ? -Math.min(0.045, this.hair() * 0.3) : s === "glass" ? 0.015 : packed(s) || isTuft(s) ? -0.02 : 0.09);
       const id = [base, S.text, S.spacing, S.seed, ...all.map((l) => slim(l.style))].join("|");
       if (this.block.id === id) return true;
       say("Pressing the letters together");
@@ -136,7 +131,7 @@ export class Word {
     const need = [...new Set(all.filter((l) => isFoil(l.style)).map((l) => l.char))].filter((c) => !this.singles.has(`${c}|${base}`));
     for (const [k, c] of need.entries()) {
       say(`Inflating ${k + 1} of ${need.length}`); load(0.1 + (0.5 * (k + 1)) / need.length);
-      const out = await inflate({ letters: [outlines(c, this.font, this.scene().mix.includes("print") ? 0.075 : GROW)], puff: S.puff, crease: S.folds, seed: 1 });
+      const out = await inflate({ letters: [outlines(c, this.font, GROW)], puff: S.puff, crease: S.folds, seed: 1 });
       if (!out || mine !== this.job) return false;
       this.singles.set(`${c}|${base}`, { geo: pillowGeometry(out[0], 0, 0), x: 0, y: 0, scale: 1 });
     }
@@ -182,8 +177,6 @@ export class Word {
     if (!(await this.inflateAll(mine)) || mine !== this.job) return;
     const pressed = S.layout === "press";
     const rows = this.lines(), all = this.all(), total = all.length;
-    const hairy = all.filter((l) => isFur(l.style)).length;
-    const shells = Math.round(Math.max(28, Math.min(72, 300 / Math.max(1, hairy))));
     const furry = all.filter((l) => l.style === "fur" || isTuft(l.style)).length;
     const hairs = Math.round(Math.min(phone ? 26000 : 90000, (phone ? 100000 : 480000) / Math.max(1, furry)));
     const fresh = new Map<string, THREE.Object3D>();
@@ -194,21 +187,20 @@ export class Word {
       for (const c of rows[r]) {
         if (!c.trim()) { gap += 0.32; continue; }
         if (!this.has(c)) continue;
-        const { style, color, print } = this.resolved(i);
-        const fur = isFur(style);
+        const { style, color } = this.resolved(i);
         const foil = pressed ? this.block.set[i] : isFoil(style) ? this.singles.get(`${c}|${this.shape()}`) : undefined;
         // only what cannot be changed in place asks for a new letter
-        const own = traitsOf(style, S.traits), made = inflates(style) ? S.puff : style === "yarn" || style === "chain" ? own.join() : style === "plush" || isTuft(style) || isSurface(style) ? "" : own[0]; // the last can be tuned in place
-        const id = [pressed ? this.block.id : "", i, c, style, color, print, made, packed(style) || isSurface(style) ? S.seed : 0, isTuft(style) ? `${hairs},${S.seed}` : fur ? `${shells},${hairs},${S.seed},${S.furLength},${S.furDensity},${S.furClump},${S.furComb}` : S.folds, this.fontId].join("|");
+        const own = traitsOf(style, S.traits), made = inflates(style) ? S.puff : style === "yarn" || style === "chain" ? own.join() : isTuft(style) || isSurface(style) ? "" : own[0]; // the last can be tuned in place
+        const id = [pressed ? this.block.id : "", i, c, style, color, made, packed(style) || isSurface(style) ? S.seed : 0, isTuft(style) ? `${hairs},${S.seed}` : style === "fur" ? `${hairs},${S.seed},${S.furLength},${S.furDensity},${S.furClump},${S.furComb}` : S.folds, this.fontId].join("|");
         let obj = this.kept.get(id);
         if (!obj) {
           say(`Building ${i + 1} of ${total}`); load(0.6 + (0.3 * (i + 1)) / total);
           if (!this.manual) await new Promise((ok) => setTimeout(ok)); // keep typing smooth
           if (mine !== this.job) { for (const [k, o] of fresh) if (!this.kept.has(k)) clearGroup(o); return; }
-          obj = buildLetter(c, this.font, style, { ...S, res: 144, seam: S.folds, shells, hairs, color, pattern: print, seed: S.seed + i }, foil?.geo);
+          obj = buildLetter(c, this.font, style, { ...S, res: 144, seam: S.folds, hairs, color, seed: S.seed + i }, foil?.geo);
           obj.userData.char = c;
           obj.userData.rise = this.middle(c); // back onto a shared baseline
-          obj.userData.width = glyphWidth(obj, style === "fur" ? this.hair() * 0.9 : fur ? 0.04 : 0);
+          obj.userData.width = glyphWidth(obj, style === "fur" ? this.hair() * 0.9 : 0);
           expose(obj);
           obj.userData.size = new THREE.Box3().setFromObject(obj).getSize(new THREE.Vector3());
         }

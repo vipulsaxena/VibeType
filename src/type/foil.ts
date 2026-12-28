@@ -9,7 +9,7 @@ import Delaunator from "delaunator";
  * Front and back are mirror images, so only the front sheet is solved.
  */
 export type Loop = number[]; // x0, y0, x1, y1 … closed, in scene units
-export type Pillow = { pos: Float32Array; nor: Float32Array; index: Uint32Array; /** where each point lay on the flat sheet */ flat: Float32Array };
+export type Pillow = { pos: Float32Array; nor: Float32Array; index: Uint32Array };
 export type FoilJob = { letters: Loop[][]; /** one for all, or one each */ puff: number | number[]; crease: number; seed: number };
 
 /** Points along closed loops at an even spacing. */
@@ -199,8 +199,8 @@ export function inflateFoil({ letters, puff, crease, seed }: FoilJob): Pillow[] 
     for (let i = 0; i < n; i++) flat.push(q.p[i * 2], q.p[i * 2 + 1]);
     for (let i = q.rim; i < n; i++) flat.push(q.p[i * 2], q.p[i * 2 + 1]);
     const [fine, index, from] = loopSubdivide(pos, idx, flat);
-    const skin = finish(fine, index, from);
-    return crease > 0 ? finish(gather(skin, from, q.rims, crease, wob), index, from) : skin;
+    const skin = finish(fine, index);
+    return crease > 0 ? finish(gather(skin, from, q.rims, crease, wob), index) : skin;
   });
 }
 
@@ -268,7 +268,7 @@ function loopSubdivide(p: number[], idx: number[], flat: number[]): [Float32Arra
   return [out, index, from];
 }
 
-function finish(pos: Float32Array, index: Uint32Array, flat: Float32Array): Pillow {
+function finish(pos: Float32Array, index: Uint32Array): Pillow {
   const nor = new Float32Array(pos.length);
   for (let t = 0; t < index.length; t += 3) {
     const a = index[t] * 3, b = index[t + 1] * 3, c = index[t + 2] * 3;
@@ -277,5 +277,5 @@ function finish(pos: Float32Array, index: Uint32Array, flat: Float32Array): Pill
     for (const i of [a, b, c]) { nor[i] += x; nor[i + 1] += y; nor[i + 2] += z; }
   }
   for (let i = 0; i < nor.length; i += 3) { const l = Math.hypot(nor[i], nor[i + 1], nor[i + 2]) || 1; nor[i] /= l; nor[i + 1] /= l; nor[i + 2] /= l; }
-  return { pos, nor, index, flat };
+  return { pos, nor, index };
 }

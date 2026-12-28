@@ -137,17 +137,17 @@ const tests = {
     assert.deepEqual(trouble, []);
   },
   async "gives every material its own dials"(open) {
-    const { page, trouble } = await open(scene({ mix: ["cereal"] }));
+    const { page, trouble } = await open(scene({ mix: ["sprinkles"] }));
     const dials = () => page.evaluate(() => [...document.querySelectorAll("#panel .all > section .dial")].filter((d) => !d.hidden && !d.inert).map((d) => d.firstChild.textContent));
     const count = async (...names) => { const has = await dials(); return names.map((n) => has.includes(n)); };
-    assert.deepEqual(await count("Cereal size", "Cereal amount", "Inflate", "Fur length"), [true, true, false, false]);
+    assert.deepEqual(await count("Sprinkle size", "Sprinkle amount", "Inflate", "Fur length"), [true, true, false, false]);
     assert.ok(await rests(page));
     const look = () => page.evaluate(() => document.querySelector("#stage").toDataURL()), before = await look();
-    await page.evaluate(() => { const i = [...document.querySelectorAll(".dial")].find((d) => d.textContent.startsWith("Cereal amount")).querySelector("input"); i.value = "0.2"; i.dispatchEvent(new Event("input")); });
+    await page.evaluate(() => { const i = [...document.querySelectorAll(".dial")].find((d) => d.textContent.startsWith("Sprinkle amount")).querySelector("input"); i.value = "0.2"; i.dispatchEvent(new Event("input")); });
     assert.ok(await rests(page), "drawing stops after thinning out");
     assert.notEqual(await look(), before);
     await press(page, "Bubble");
-    assert.deepEqual(await count("Cereal size", "Inflate"), [false, true]);
+    assert.deepEqual(await count("Sprinkle size", "Inflate"), [false, true]);
     assert.deepEqual(trouble, []);
   },
   async "marks the letter being edited, and changes only that one"(open) {
@@ -297,18 +297,38 @@ const tests = {
     const { page, trouble } = await open(scene({}));
     const shown = (name) => page.evaluate((n) => [...document.querySelectorAll("#panel .dial")].some((d) => d.firstChild.textContent === n && !d.closest("[hidden], [inert]")), name);
     assert.equal(await shown("Speed"), false, "nothing to set while nothing floats");
-    for (const name of ["Match", "Droplets", "Marbles", "Balloons", "Confetti", "Bubbles", "Feathers", "Pom-poms", "Yarn", "Cereal", "Sprinkles", "Ice", "Gold", "Petals"]) {
+    for (const name of ["Match", "Droplets", "Marbles", "Balloons", "Bubbles", "Feathers", "Yarn", "Sprinkles", "Gold", "Petals"]) {
       await press(page, `${name} around the word`);
       assert.equal(await down(page, `${name} around the word`), "true");
       await page.waitForTimeout(300);
     }
     assert.equal(await shown("Speed"), true);
     await page.waitForSelector("#play");
-    for (const name of ["Fall", "Rise", "Circle"]) { await press(page, name); assert.equal(await down(page, name), "true"); }
+    for (const name of ["Fall", "Rise", "Float"]) { await press(page, name); assert.equal(await down(page, name), "true"); }
     const count = () => page.evaluate(() => window.draws), a = await count();
     await page.waitForFunction((n) => window.draws > n + 200, a);
     await page.evaluate(() => { const i = [...document.querySelectorAll(".dial")].find((d) => d.firstChild.textContent === "Speed").querySelector("input"); i.value = "0"; i.dispatchEvent(new Event("input")); });
     assert.ok(await rests(page), "speed 0 holds them, and drawing stops");
+    await press(page, "Nothing around the word");
+    assert.equal(await down(page, "Nothing around the word"), "true");
+    await page.waitForFunction(() => [...document.querySelectorAll("#panel .dial")].filter((d) => d.firstChild.textContent === "Speed").every((d) => d.closest("[hidden], [inert]"))); // and its dials go with it
+    assert.deepEqual(trouble, []);
+  },
+  async "lays a filter over the place, and keeps it on in the next one"(open) {
+    const { page, trouble } = await open(scene({}));
+    const look = () => page.evaluate(() => document.querySelector("#stage").toDataURL()), kept = () => page.evaluate(() => { const s = JSON.parse(atob(localStorage.getItem("vibetype-scene").replace(/-/g, "+").replace(/_/g, "/"))); return [s.filter, s.backdrop]; });
+    assert.equal(await down(page, "Natural"), "true");
+    assert.ok(await rests(page));
+    const before = await look();
+    await press(page, "Golden");
+    assert.equal(await down(page, "Golden"), "true");
+    assert.ok(await rests(page));
+    assert.notEqual(await look(), before);
+    const [, here] = await kept();
+    await press(page, "Plain");
+    const [filter, there] = await kept();
+    assert.equal(filter, "golden");
+    assert.notEqual(there, here, "the next place keeps a colour of its own under the same filter");
     assert.deepEqual(trouble, []);
   },
   async "deals new letters behind a clear table, and undo brings the old ones back"(open) {

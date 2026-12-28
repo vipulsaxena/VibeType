@@ -14,7 +14,7 @@ export function feel(what: Feel) {
 // first match wins
 const KEYS: [string, Feel][] = [
   ["#shutter", "medium"],
-  [".tile, .chip, .grid button, #rail button, #zoom button", "selection"],
+  [".tile, .grid button, #rail button, #zoom button", "selection"],
   ["button, summary, .file, input[type=checkbox]", "light"],
 ];
 /** Every key in the page, in one place. */

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { anyColor, FAMILIES, inflates, STYLE_IDS, TRAITS } from "../../src/materials/styles";
+import { FILTER_IDS, filtered, lab } from "../../src/scene/filter";
 import { rng } from "../../src/scene/random";
 import { apart, deal } from "../../src/scene/deal";
-import { decode, DEFAULT, encode, mixFrom, mixWith, PLACES, under, useMaterial, usePlace, type Scene } from "../../src/scene/state";
+import { decode, DEFAULT, encode, mixFrom, mixWith, PLACES, SET_IDS, under, useFilter, useMaterial, usePlace, type Scene } from "../../src/scene/state";
 
 const link = (o: object) => encode({ ...DEFAULT, ...o } as Scene);
 
@@ -60,7 +61,7 @@ it("random numbers repeat and stay in range", () => {
 
 describe("mixing", () => {
   it("starts from what is there, and always keeps one", () => {
-    expect(mixFrom("print")).toEqual(["print", "fur", "chrome"]);
+    expect(mixFrom("balloon")).toEqual(["balloon", "fur", "chrome"]);
     expect(mixWith(["fur", "chrome"], "glass")).toEqual(["fur", "chrome", "glass"]);
     expect(mixWith(["fur", "chrome"], "fur")).toEqual(["chrome"]);
     expect(mixWith(["fur"], "fur")).toEqual(["fur"]);
@@ -71,21 +72,52 @@ describe("places", () => {
   it("bring their colour and light, but keep one the person chose", () => {
     const S = { ...DEFAULT, set: "wall" as const, backdrop: PLACES.wall.backdrop, light: PLACES.wall.light };
     expect(usePlace("sky", S)).toEqual({ set: "sky", backdrop: PLACES.sky.backdrop, light: PLACES.sky.light });
-    expect(usePlace("sky", { ...S, backdrop: "#123456" })).not.toHaveProperty("backdrop");
+    expect(usePlace("sky", { ...S, backdrop: "#123456", filter: "own" })).not.toHaveProperty("backdrop");
   });
-  it("read links from when bubble letters were called pearl", () => {
+  it("read links with materials there used to be, and take the closest of today", () => {
     expect(decode(link({ mix: ["pearl"] }))?.mix).toEqual(["bubble"]);
+    expect(decode(link({ mix: ["plush", "opal", "fur", "print", "lava"], print: "dots", over: { 0: { style: "cereal", print: "grid" }, 1: { style: "crystal" } } })))
+      .toMatchObject({ mix: ["fur", "balloon"], over: { 0: { style: "sprinkles" }, 1: { style: "glass" } } });
+    for (const id of ["print", "holo", "frosted", "crystal", "plush", "chenille", "opal", "cereal", "soft"]) expect(STYLE_IDS).toContain(decode(link({ mix: [id] }))!.mix[0]);
+  });
+});
+
+describe("filters", () => {
+  it("lie over the place, stay on in the next one, and come back in a link", () => {
+    const S: Scene = { ...DEFAULT, ...useFilter("golden", 0.6, DEFAULT) }, next = { ...S, ...usePlace("water", S) };
+    expect(next).toMatchObject({ filter: "golden", filterAmount: 0.6, backdrop: filtered(PLACES.water.backdrop, "golden", 0.6) });
+    expect(decode(encode(next))).toEqual(next);
+    expect({ ...next, ...useFilter("natural", 0.6, next) }.backdrop).toBe(PLACES.water.backdrop);
+  });
+  it("lean the place, they do not paint over it", () => {
+    for (const set of SET_IDS) for (const id of FILTER_IDS) {
+      const c = PLACES[set].backdrop;
+      expect(filtered(c, id, 0)).toBe(c);
+      if (id === "natural") continue;
+      expect(apart(filtered(c, id, 0.3), c)).toBeLessThan(apart(filtered(c, id, 1), c));
+      expect(filtered(c, id, 1)).toMatch(/^#[0-9a-f]{6}$/);
+    }
+    expect(filtered(PLACES.sky.backdrop, "golden", 0.8)).not.toBe(filtered(PLACES.meadow.backdrop, "golden", 0.8)); // each place is still itself
+    const [, a, b] = lab(filtered(PLACES.wall.backdrop, "mono", 1));
+    expect(Math.hypot(a, b)).toBeLessThan(0.01);
+  });
+  it("leave a picture from before in the colour somebody picked", () => {
+    const { filter: _, filterAmount: __, ...old } = DEFAULT;
+    void _; void __;
+    expect(decode(encode({ ...old, backdrop: "#123456" } as Scene))).toMatchObject({ filter: "own", backdrop: "#123456" });
+    expect(decode(encode({ ...old, set: "sky", backdrop: PLACES.sky.backdrop } as Scene))).toMatchObject({ filter: "natural" });
+    expect(decode(link({ filter: "sepia", filterAmount: 40 }))).toMatchObject({ filter: "natural", filterAmount: 1 });
   });
 });
 
 it("each material keeps its own size and amount, and a link cannot push them too far", () => {
-  const S = decode(link({ traits: { fur: [1.4, 0.3], cereal: [900, -5], balloon: [1, 1], yarn: "x", chain: [1, null] } }))!;
-  expect(S.traits).toEqual({ fur: [1.4, 0.3], cereal: [TRAITS.cereal![0].max, TRAITS.cereal![1].min] });
+  const S = decode(link({ traits: { fur: [1.4, 0.3], sprinkles: [900, -5], balloon: [1, 1], yarn: "x", chain: [1, null] } }))!;
+  expect(S.traits).toEqual({ fur: [1.4, 0.3], sprinkles: [TRAITS.sprinkles![0].max, TRAITS.sprinkles![1].min] });
   expect(decode(link({}))!.traits).toEqual({});
 });
 
 it("a material either holds air or has traits of its own", () => {
-  expect(STYLE_IDS.filter(inflates)).toEqual(["chrome", "holo", "nacre", "balloon", "print", "bubble", "glass", "soft"]);
+  expect(STYLE_IDS.filter(inflates)).toEqual(["chrome", "nacre", "balloon", "bubble", "glass"]);
 });
 
 it("a link from before there was weather opens clear, and a made-up weather does too", () => {
@@ -100,7 +132,7 @@ describe("Generate", () => {
     expect(deal(12, DEFAULT)).toEqual(deal(12, DEFAULT));
   });
   it("gives every letter any colour there is, and hands of different sizes", () => {
-    const colors = new Set(Array.from({ length: 300 }, (_, i) => anyColor("soft", i, i % 7)));
+    const colors = new Set(Array.from({ length: 300 }, (_, i) => anyColor("clay", i, i % 7)));
     expect(colors.size).toBeGreaterThan(290);
     for (const c of colors) expect(c).toMatch(/^#[0-9a-f]{6}$/);
     expect(new Set(Array.from({ length: 60 }, (_, i) => deal(i, DEFAULT).mix!.length)).size).toBeGreaterThan(4);
@@ -128,11 +160,11 @@ describe("Generate", () => {
       S = next;
       for (const k of Object.keys(seen) as (keyof typeof seen)[]) seen[k].add(String(S[k]));
     }
-    expect(Object.values(seen).map((s) => s.size)).toEqual([5, 6, 14, 6, 4, 25]);
+    expect(Object.values(seen).map((s) => s.size)).toEqual([5, 6, 10, 6, 4, 16]);
   });
   it("never lets a word of one colour sink into its background", () => {
     for (let i = 0; i < 600; i++) {
-      const S = { ...DEFAULT, ...deal(i * 13, { ...DEFAULT, mix: ["soft"] }) };
+      const S = { ...DEFAULT, ...deal(i * 13, { ...DEFAULT, mix: ["clay"] }) };
       if (S.tint) expect(apart(S.tint, under(S))).toBeGreaterThan(0.2);
     }
   });

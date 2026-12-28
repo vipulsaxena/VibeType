@@ -23,11 +23,11 @@ const stage = new Stage(scene, manual), word = new Word(stage, scene, manual), o
 const view = new View(stage, manual, () => store.onSync());
 
 // ── What each change costs: relighting is instant, reframing nearly so, new letters take a moment ──
-const LIGHT = new Set<keyof Scene>(["light", "lightAngle", "backdrop", "look", "weather", "weatherAmount", "lightning"]), AIR = new Set<keyof Scene>(["wind", "windAngle", "moment"]), LENS = new Set<keyof Scene>(["lens", "blur", "focus", ...VIEW_KEYS]);
+const LIGHT = new Set<keyof Scene>(["light", "lightAngle", "backdrop", "filter", "filterAmount", "look", "weather", "weatherAmount", "lightning"]), AIR = new Set<keyof Scene>(["wind", "windAngle", "moment"]), LENS = new Set<keyof Scene>(["lens", "blur", "focus", ...VIEW_KEYS]);
 // what floats around the word: the letters stay as they are
-const AROUND = new Set<keyof Scene>(["floating", "around", "aroundColor", "aroundMotion", "aroundSize", "aroundSpeed", "aroundSpin", "aroundGone", "aroundTurned", "aroundAt", "hover"]);
+const AROUND = new Set<keyof Scene>(["floating", "around", "aroundMotion", "aroundSize", "aroundSpeed", "aroundSpin", "aroundGone", "aroundTurned", "hover"]);
 // a tap that makes another picture: it dissolves. What follows the hand does not
-const OTHER = new Set<keyof Scene>(["mix", "over", "tone", "print", "set", "backdrop", "light", "look", "weather", "ratio", "layout", "seed", "around", "aroundMotion", "aroundAt"]);
+const OTHER = new Set<keyof Scene>(["mix", "over", "tone", "set", "filter", "light", "look", "weather", "ratio", "layout", "seed", "around", "aroundMotion"]);
 let turning = false, floated = scene().hover > 0;
 const waiting: (() => void)[] = []; // for the letters on stage to be the ones the scene asks for
 let wait = 0, stale = false; // stale: the letters on stage are not yet what the scene says
