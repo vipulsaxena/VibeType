@@ -53,14 +53,15 @@ export class Develop {
   get glow() { return LOOKS[this.look].glow; }
 
   /** `bare` leaves a transparent picture as it is: whoever places it on a page finishes it there. */
-  render(renderer: THREE.WebGLRenderer, from: THREE.Texture, w: number, h: number, frame: { x: number; y: number; w: number; h: number }, bare: boolean) {
+  render(renderer: THREE.WebGLRenderer, from: THREE.Texture, w: number, h: number, frame: { x: number; y: number; w: number; h: number }, bare: boolean, to: THREE.WebGLRenderTarget | null = null) {
     const u = (this.quad.material as THREE.ShaderMaterial).uniforms, L = LOOKS[bare ? "clean" : this.look];
     u.t.value = from;
     u.uSize.value.set(w, h);
     u.uFrame.value.set(frame.x, h - frame.y - frame.h, frame.w, frame.h);
     u.uSharpen.value = bare ? 0 : L.sharpen; u.uVignette.value = this.even ? 0 : L.vignette; u.uGrain.value = L.grain; u.uContrast.value = L.contrast;
     u.uLift.value = L.lift; u.uFringe.value = L.fringe; u.uTone.value = L.tone;
-    renderer.setRenderTarget(null);
+    renderer.setRenderTarget(to);
     this.quad.render(renderer);
+    renderer.setRenderTarget(null);
   }
 }

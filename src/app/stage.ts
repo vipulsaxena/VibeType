@@ -13,6 +13,7 @@ import { cover, dissolve, uncover } from "../ui/motion";
 import { $, calm, fail, load, phone } from "./dom";
 import { ENGINE } from "./engine";
 import { Pace } from "./pace";
+import { print, toPNG } from "./print";
 import { Swell } from "./swell";
 
 const LIVE_SAMPLES = phone ? 40 : 64;
@@ -328,8 +329,8 @@ export class Stage {
   private version = 0; // counts how often the letters changed
   private pixels = new THREE.Vector2(1, 1);
   private frameBox = { x: 0, y: 0, w: 1, h: 1 };
-  private size(w: number, h: number, samples = 4, frame = { x: 0, y: 0, w, h }) {
-    this.renderer.setSize(w, h, false);
+  private size(w: number, h: number, samples = 4, frame = { x: 0, y: 0, w, h }, screen = true) {
+    if (screen) this.renderer.setSize(w, h, false);
     this.camera.aspect = frame.w / frame.h;
     this.pixels.set(w, h);
     this.frameBox = frame;
@@ -425,17 +426,39 @@ export class Stage {
     return [Math.round(a * k), Math.round(b * k)];
   }
 
+  /** The device took its graphics memory back: nothing can be drawn until the page is opened again. */
+  get lost() { return !ENGINE.open && this.renderer.getContext().isContextLost(); }
+
+  /** Before the canvas takes the size of a file: what is on screen stays there as a copy. For a film the canvas lies on it, in the frame and in the shape of the film, so one sees it being made. */
+  private hold(film: boolean) {
+    const { canvas, laid } = this, was = $<HTMLCanvasElement>("#was");
+    cover(canvas, was);
+    was.style.opacity = "1";
+    if (!film) return;
+    was.style.zIndex = "-1";
+    Object.assign(canvas.style, { width: `${laid.w}px`, height: `${laid.h}px`, transform: `translate(${laid.x}px, ${laid.y}px)` });
+  }
+  /** The window again, under that copy until it has been drawn. */
+  private release() {
+    const was = $<HTMLCanvasElement>("#was");
+    this.canvas.style.transform = was.style.zIndex = "";
+    this.resize();
+    if (!this.manual) this.still.step();
+    uncover(was);
+  }
+
   /** Render a finished picture at any size and hand back a PNG. */
   async picture(w: number, h: number, samples: number, clear = false, told: (done: number) => void = () => {}): Promise<Blob> {
-    const { still } = this;
+    const { still, renderer } = this, paper = ENGINE.open ? null : new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }); // Unity only draws on the canvas
     this.busy = true;
+    this.hold(false);
     this.swell.finish();
     still.live = 0;
     still.glowing = !clear;
     still.ao.enabled = !clear; // occlusion is composited over the backdrop, so it needs one
     if (clear) this.seeThrough(true);
     try {
-      this.size(w, h, 0);
+      this.size(w, h, 0, undefined, !paper);
       if (this.place) this.place.object.visible = !clear;
       this.weather.object.visible = !clear;
       for (let i = 0; i < samples; i++) {
@@ -443,16 +466,17 @@ export class Stage {
         told((i + 1) / samples);
         if (!this.manual && i % 3 === 2) await new Promise((ok) => setTimeout(ok));
       }
-      still.present();
-      return await new Promise<Blob>((ok, no) => this.canvas.toBlob((b) => (b ? ok(b) : no(new Error("no image"))), "image/png"));
+      still.present(paper);
+      return await (paper ? print(renderer, paper) : toPNG(this.canvas, w, h));
     } finally { // also when it runs out of memory, or the live view would stay frozen
       if (this.place) this.place.object.visible = true;
       this.weather.object.visible = true;
       still.ao.enabled = true;
       still.glowing = true;
       if (clear) this.seeThrough(false);
+      paper?.dispose();
       this.busy = false;
-      this.resize();
+      this.release();
     }
   }
 
@@ -468,6 +492,7 @@ export class Stage {
     this.busy = true;
     still.thrifty = false;
     this.swell.finish();
+    this.hold(true);
     try {
       this.size(w, h, 4);
       still.sample = 0;
@@ -484,7 +509,7 @@ export class Stage {
         if (!(await shown(i))) break;
         if (i % 2) await new Promise((ok) => setTimeout(ok));
       }
-    } finally { this.busy = false; this.blow(at); this.settle(); }
+    } finally { this.busy = false; this.blow(at); this.settle(); this.release(); }
   }
 
   /** Refraction needs something behind it. With no backdrop, glass becomes a clear, glossy film instead. */

@@ -193,7 +193,8 @@ export class Still {
     if (present) this.present();
   }
 
-  present() {
+  /** Finish what has been added up, on the screen or in `to`. */
+  present(to: THREE.WebGLRenderTarget | null = null) {
     let from = this.sum;
     this.bloom.strength = this.develop.glow;
     if (this.glowing) { // on a copy: the sum is still being added to
@@ -204,6 +205,6 @@ export class Still {
       from = this.glow;
     }
     this.out.render(this.renderer, this.print, from, 0, false);
-    this.develop.render(this.renderer, this.print.texture, this.w, this.h, this.frame, !this.glowing);
+    this.develop.render(this.renderer, this.print.texture, this.w, this.h, this.frame, !this.glowing, to);
   }
 }

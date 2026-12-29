@@ -42,6 +42,8 @@ export function cover(canvas: HTMLCanvasElement, over: HTMLCanvasElement) {
 }
 /** Fade that copy, from wherever it lies. */
 export function uncover(over: HTMLCanvasElement) {
+  over.style.opacity = "";
+  if (still()) { over.width = over.height = 1; return; }
   over.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 360, easing: "ease-in-out" }).onfinish = () => { over.getAnimations().forEach((a) => a.cancel()); over.width = over.height = 1; }; // hands the memory back
 }
 /** Let one picture turn into the next. */

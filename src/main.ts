@@ -184,6 +184,7 @@ const photograph = (share = 1): Promise<void> => finish(async () => {
   const frame = $("#crop");
   frame.classList.remove("taken"); void frame.offsetWidth; frame.classList.add("taken");
   if (await output.save(clear, share, (v) => { done(v); say(`Finishing the picture ${Math.floor(v * 100)}%`, true); })) return;
+  if (stage.lost) return; // said already, with the way on
   fail("This device ran out of memory for a picture that big.", share > 0.3 ? { label: `Save at ${Math.max(...stage.exportSize(share / 2))} px`, run: () => void photograph(share / 2) } : undefined);
 });
 // the take is kept, so a second try does not need a second performance
@@ -192,6 +193,7 @@ const develop = (): Promise<void> => finish(async () => {
     const mp4 = await film.develop((v) => { done(v); say(`Finishing the video ${Math.floor(v * 100)}%`, true); });
     if (mp4) await output.keep(mp4, "mp4", filmSize(scene().ratio, stage.widest));
   } catch (e) {
+    if (stage.lost) return;
     const offline = !navigator.onLine || (e instanceof TypeError && /import|module/i.test(e.message));
     fail(offline ? "The video part of the studio couldn’t be loaded. Check the connection. Your take is kept." : "The video couldn’t be made. Your take is kept.", { label: "Try again", run: () => void develop() });
   }

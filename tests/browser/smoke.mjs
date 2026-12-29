@@ -232,7 +232,8 @@ const tests = {
     await page.setInputFiles("#font", { name: "broken.ttf", mimeType: "font/ttf", buffer: Buffer.from("no font") });
     await page.waitForFunction(() => document.querySelector("#wrong").textContent.includes("broken.ttf"));
     await page.fill("textarea", "l");
-    await page.evaluate(() => { const was = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function (ok) { HTMLCanvasElement.prototype.toBlob = was; ok(null); }; });
+    // what an iPhone short of memory did: no error, but a picture of one black pixel
+    await page.evaluate(() => { const was = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function (ok) { HTMLCanvasElement.prototype.toBlob = was; const dot = document.createElement("canvas"); dot.width = dot.height = 1; dot.toBlob(ok); }; });
     await press(page, "Take picture");
     await page.waitForFunction(() => document.querySelector("#wrong").textContent.includes("memory"));
     const file = page.waitForEvent("download");
@@ -257,6 +258,10 @@ const tests = {
     await page.waitForTimeout(500);
     const file = page.waitForEvent("download");
     await press(page, "Stop recording");
+    // while it is made, the film is seen in its frame and in its own shape, never pulled over the window
+    await page.waitForFunction(() => document.querySelector("#stage").height === 256, null, { polling: 20 });
+    const [film, crop] = await page.evaluate(() => ["#stage", "#crop"].map((s) => { const { x, y, width, height } = document.querySelector(s).getBoundingClientRect(); return [x, y, width, height]; }));
+    film.forEach((v, i) => assert.ok(Math.abs(v - crop[i]) < 1, `the film lies in its frame: ${film} and ${crop}`));
     assert.equal((await file).suggestedFilename(), "vibetype-l.mp4");
     await page.waitForFunction(() => document.querySelector("#result video").duration > 0.1);
     assert.deepEqual(trouble, []);
