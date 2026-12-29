@@ -40,7 +40,7 @@ await Promise.all(Array.from({ length: HANDS }, async (_, hand) => {
       vibe.stage.strike(); // a flash shows its bolt
       vibe.draw(5);
       still.live = 0.3; still.sample = 5; still.step(); still.step(); still.live = 0; still.reset(); // as it is drawn while things move
-      await vibe.picture(40, 50, 4, true);
+      await vibe.picture(40, 50, 4, true).catch((e) => { if (!/gave nothing back/.test(e.message)) throw e; }); // nothing is drawn here, so the picture is empty, and the studio refuses to hand that over
     }
     return all;
   }, scenes.filter((_, i) => i % HANDS === hand));
