@@ -4,7 +4,7 @@
 
 An experimental 3D type studio in the browser. Type anything, build it out of real-looking materials, put it in a place made for it, light it, photograph or film it, save a picture or a video ready for editorial or digital use.
 
-Live: https://vibetype.vipul-saxena01.workers.dev
+Live: https://vibetype.xylo64.com
 
 This file explains the whole project, to people and to coding agents. **Agents:** read this first, then `CLAUDE.md` (file map and rules you must follow), and `DESIGN.md` before touching the interface.
 
@@ -207,7 +207,9 @@ Static files on Cloudflare Workers, configured in `wrangler.jsonc`, with respons
 - **From your computer:** `npm run deploy`. It asks you to sign in the first time.
 - **Unity engine:** the finished engine is in the repository (`public/unity`, about 5 MB), so every deploy takes it along. It runs in the visitor’s browser, and is only downloaded by people who switch to it. `.github/workflows/unity.yml` publishes a site with both to GitHub Pages, once the owner has added a Unity licence and turned Pages on.
 
-The share-image address in `index.html` is absolute. Change it if the site moves to another domain.
+**Address:** https://vibetype.xylo64.com, set as a custom domain in `wrangler.jsonc`, so a deploy connects it. The first address, https://vibetype.vipul-saxena01.workers.dev, stays on: links to it keep working, and a browser keeps the scene somebody was working on for each address apart.
+
+The page, share-image and canonical addresses in `index.html` are absolute. Change them if the site moves to another domain.
 
 ## Known limits
 
