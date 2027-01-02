@@ -203,7 +203,7 @@ Needs Node 22.19 or newer (`.node-version`), and a browser with WebGL 2.
 
 Static files on Cloudflare Workers, configured in `wrangler.jsonc`, with response headers in `public/_headers`. The strict content policy there means fonts and scripts have to ship with the site. A missing file is answered with a 404 and nothing is cached for long: right after a publish a new file can be missing for a moment, and a browser must not keep that. Browsers ask whether a file has changed, and download it only then.
 
-- **From GitHub:** the Worker `vibetype` is connected to `main`, with build command `npm run build` and deploy command `npx wrangler deploy`. A merge starts a build only while the GitHub app “Cloudflare Workers and Pages” has access to this repository (GitHub → Settings → Applications). If none starts, look there first, then start it by hand in the Cloudflare dashboard.
+- **From GitHub:** the Worker `vibetype` is connected to `main`, with build command `npm run build` and deploy command `npx wrangler deploy`. A merge starts a build only while the GitHub app “Cloudflare Workers and Pages” has access to this repository (GitHub → Settings → Applications). The build then shows among the checks of the commit. If none starts, look at that access first, then start it by hand in the Cloudflare dashboard.
 - **From your computer:** `npm run deploy`. It asks you to sign in the first time.
 - **Unity engine:** the finished engine is in the repository (`public/unity`, about 5 MB), so every deploy takes it along. It runs in the visitor’s browser, and is only downloaded by people who switch to it. `.github/workflows/unity.yml` publishes a site with both to GitHub Pages, once the owner has added a Unity licence and turned Pages on.
 
