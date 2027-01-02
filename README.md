@@ -209,6 +209,8 @@ Static files on Cloudflare Workers, configured in `wrangler.jsonc`, with respons
 
 **Address:** https://vibetype.xylo64.com, set as a custom domain in `wrangler.jsonc`, so a deploy connects it. The first address, https://vibetype.vipul-saxena01.workers.dev, stays on: links to it keep working, and a browser keeps the scene somebody was working on for each address apart.
 
+Cloudflare adds its visitor statistics to pages on that domain; `public/_headers` asks it not to, because the site makes no outside requests.
+
 The page, share-image and canonical addresses in `index.html` are absolute. Change them if the site moves to another domain.
 
 ## Known limits

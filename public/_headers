@@ -8,3 +8,11 @@
 /unity/*
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: data:; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+
+# On our own domain Cloudflare writes its visitor statistics into every page, and the policy above then blocks them with an error.
+# "no-transform" asks it to leave the page as it is. Only for the two pages: on scripts it would also switch off compression.
+/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+
+/unity/page/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
